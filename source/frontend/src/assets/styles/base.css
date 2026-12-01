@@ -1,0 +1,300 @@
+@import "@/assets/styles/fonts.css";
+
+* {
+  font-family: "Barlow", "Segoe UI", "Helvetica Neue", Arial, "Noto Sans", sans-serif;
+  margin: 0;
+  padding: 0;
+}
+*,
+*::after,
+*::before {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#app {
+  height: 100%;
+  background: linear-gradient(180deg, rgb(25, 25, 25) 0%, rgb(20, 20, 20) 100%);
+}
+
+#app::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='100' height='100'><filter id='noise'><feTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/></filter><rect width='100%' height='100%' filter='url(%23noise)'/></svg>");
+  background-repeat: repeat;
+  opacity: 0.04;
+  pointer-events: none;
+}
+
+:root {
+  /* --- Operational type scale -------------------------------------------
+     One scale for the surfaces an operator reads under time pressure: the
+     debrief report and the scenario run panel. Both used to pick their own rem
+     values per component, so a "label" was four different sizes depending on
+     which file drew it. Sizes are px on purpose -- these are dense operational
+     readouts, and they must not resize with a parent's font-size. */
+  --rpt-title: 20px; /* report title */
+  --rpt-section: 16px; /* section headings */
+  --rpt-card: 14px; /* card headings, asset names, primary row labels */
+  --rpt-subsection: 13px; /* subsection headings */
+  --rpt-tab: 13px; /* panel view tabs */
+  --rpt-label: 12px; /* field and telemetry labels */
+  --rpt-body: 13px; /* body text */
+  --rpt-value: 13px; /* telemetry values */
+  --rpt-metric: 24px; /* headline figures */
+  --rpt-metric-sm: 18px; /* secondary figures */
+  --rpt-timer: 30px; /* the run clock */
+  --rpt-helper: 11px; /* helper and secondary text */
+
+  --rpt-w-title: 700;
+  --rpt-w-section: 700;
+  --rpt-w-card: 600;
+  --rpt-w-tab: 600;
+  --rpt-w-label: 500;
+  --rpt-w-body: 400;
+  --rpt-w-value: 600;
+  --rpt-w-metric: 700;
+
+  --rpt-card-pad: 16px;
+  --rpt-row-gap: 12px;
+  --rpt-subsection-gap: 22px;
+
+  /* Base darks (pure-neutral greys to match existing UI) */
+  --color-bg-base: #1e1e1e; /* body base behind gradient */
+  --color-bg-elevated: #282828; /* panels/headers */
+  --color-bg-sunken: #191919; /* deep backgrounds */
+
+  --color-surface-neutral: #2a2a2a; /* cards, neutral surfaces */
+  --color-surface-hover: #333333; /* hover surfaces */
+  --color-surface-muted: #1f1f1f; /* subtle blocks/stripes */
+
+  /* Borders and outlines (existing) */
+  --color-border-subtle: #383838; /* thin separators */
+  --color-border: #404040; /* default border */
+  --color-border-strong: #5e5e5e; /* modal/contrast borders */
+
+  /* Text */
+  --color-text-primary: #ffffff;
+  --color-text-secondary: #e5e7eb;
+  --color-text-muted: #9ca3af;
+  --color-text-inverse: #0f0f0f;
+
+  /* Accent (existing blue family) */
+  --color-accent: #0ea5e9; /* primary accent */
+  --color-accent-hover: #21b1f3; /* hover/underline */
+  --color-accent-active: #0284c7; /* active/pressed */
+  --color-accent-soft: #21b1f333; /* soft ring/halo */
+  --color-focus-ring: #21b1f3; /* solid ring color */
+  --color-focus-ring-shadow: #3673ff33; /* box-shadow ring */
+
+  /* Primary-action fill. Deliberately NOT the accent blue: --color-accent is
+     reserved for interactive/selected state (selection dots, focus rings, map
+     checkpoint geometry), so committing actions (Launch, Save) get their own
+     hue. Dark enough for 5.9:1 white text. */
+  --color-action: #0b7357;
+  --color-action-hover: #0e8a68;
+  --color-action-active: #095e47;
+
+  /* Semantics (mapped to your current cues) */
+  --color-success: #10b981;
+  --color-warning: #f59e0b;
+  --color-error: #ef4444;
+  --color-critical: #dc2626;
+  --color-info-muted: #6b7280;
+
+  /* Tooling/Chrome */
+  --color-grid: #404040; /* chart grid */
+  --color-tooltip-bg: #292929;
+  --color-tooltip-border: #383838;
+  --color-shadow: rgba(0, 0, 0, 0.35);
+
+  /* Blues & cools */
+  --accent-blue-1: #21b1f3;
+  --accent-blue-2: #0ea5e9;
+  --accent-blue-3: #0284c7;
+  --accent-indigo-1: #5c7cff;
+  --accent-indigo-2: #6366f1;
+  --accent-cyan-1: #00d5ff;
+  --accent-cyan-2: #22d3ee;
+
+  /* Teal / green family */
+  --accent-teal-1: #14b8a6;
+  --accent-teal-2: #2dd4bf;
+  --accent-green-1: #10b981;
+  --accent-green-2: #22c55e;
+  --accent-green-3: #4ade80;
+  --accent-lime-1: #84cc16;
+  --accent-lime-2: #a3e635;
+
+  /* Warm spectrum */
+  --accent-yellow-1: #facc15;
+  --accent-amber-1: #f59e0b;
+  --accent-orange-1: #fb923c;
+  --accent-orange-2: #d66800;
+
+  /* Reds / pinks / magentas */
+  --accent-red-1: #ef4444;
+  --accent-red-2: #e72b2b;
+  --accent-rose-1: #f43f5e;
+  --accent-magenta-1: #ff4ec9;
+
+  /* Purples */
+  --accent-purple-1: #8b5cf6;
+  --accent-violet-1: #7c3aed;
+
+  /* Steely neutrals for subdued series */
+  --accent-steel-1: #6b7b8f;
+  --accent-steel-2: #94a3b8;
+
+  /* Recommended 12/16-color chart cycles */
+  --chart-01: var(--accent-blue-1);
+  --chart-02: var(--accent-orange-1);
+  --chart-03: var(--accent-green-2);
+  --chart-04: var(--accent-purple-1);
+  --chart-05: var(--accent-red-1);
+  --chart-06: var(--accent-cyan-1);
+  --chart-07: var(--accent-amber-1);
+  --chart-08: var(--accent-teal-2);
+  --chart-09: var(--accent-indigo-2);
+  --chart-10: var(--accent-rose-1);
+  --chart-11: var(--accent-lime-2);
+  --chart-12: var(--accent-steel-1);
+
+  /* Optional extended (4 more) */
+  --chart-13: var(--accent-blue-2);
+  --chart-14: var(--accent-orange-2);
+  --chart-15: var(--accent-green-3);
+  --chart-16: var(--accent-magenta-1);
+
+  /* Fill alpha suggestions (read in JS) */
+  --chart-fill-strong-alpha: 0.85;
+  --chart-fill-muted-alpha: 0.4;
+  --chart-border-width: 1;
+  --chart-radius: 1;
+}
+
+.menu-btn {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  color: white;
+  background: rgba(0, 0, 0, 0.15);
+  border: 1px solid #383838;
+  border-radius: 8px;
+  cursor: pointer;
+  padding: 0.5rem;
+  margin: 0;
+  transition: all 0.12s;
+  height: 2.5rem;
+  width: 2.5rem;
+  transform: scale(0.8);
+}
+.menu-btn:hover {
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid #21b1f38a;
+  box-shadow: 0 0 4px 2px rgba(0, 0, 0, 0.15);
+}
+.menu-btn > * {
+  pointer-events: none;
+}
+
+/* Bootstrap overrides (!important isn't the best method but oh well*/
+
+/* BModal: */
+
+.modal-content {
+  border: 1px solid #555 !important;
+}
+.modal-footer {
+  border-top: 1px solid #555 !important;
+}
+.modal-header {
+  border-bottom: 1px solid #555 !important;
+}
+.btn-close {
+  filter: invert(1) !important;
+}
+.modal-backdrop {
+  transition: opacity 300ms cubic-bezier(0.16, 1, 0.3, 1) !important;
+  background: rgba(0, 0, 0, 0.6) !important;
+}
+.modal.fade .modal-dialog {
+  opacity: 0 !important;
+  transform: scale(0.95) !important;
+  transition-property: opacity, transform !important;
+  transition-timing-function: cubic-bezier(0.16, 1, 0.3, 1) !important;
+  transition-duration: 280ms !important;
+  z-index: 500 !important;
+}
+.modal.fade.show .modal-dialog {
+  opacity: 1 !important;
+  transform: translateZ(0) scale(1) !important;
+}
+
+/* BButton: */
+
+.btn {
+  font-weight: 500 !important;
+}
+
+/* BFormSelect */
+
+.form-select,
+select {
+  background-color: rgba(0, 0, 0, 0.2) !important;
+  color: white !important;
+  border-color: #555 !important;
+}
+.filter-select option {
+  color: black !important;
+}
+
+/* Generic */
+
+.form-label {
+  font-weight: 500 !important;
+  opacity: 0.75;
+}
+
+/* Tooltip */
+
+.p-tooltip {
+  --p-tooltip-background: var(--color-tooltip-bg);
+  --p-tooltip-color: var(--color-text-primary);
+  --p-tooltip-shadow: 0 0 4px 2px rgba(0, 0, 0, 0.05);
+  --p-tooltip-padding: 0.25rem 0.35rem;
+  --p-tooltip-border-radius: 6px;
+
+  margin-left: 4px;
+  border: 1px solid var(--color-tooltip-border);
+  border-radius: 7px;
+}
+.p-tooltip-arrow {
+  color: var(--color-tooltip-bg);
+}
+.p-tooltip-text {
+  font-weight: 500;
+  letter-spacing: 0.3px;
+}
+
+::-webkit-scrollbar {
+  width: 10px;
+  border-radius: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: #2d2d2d;
+  border-radius: 8px;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #555555;
+  border-radius: 8px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #666666;
+}

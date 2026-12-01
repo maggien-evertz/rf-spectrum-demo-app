@@ -1,0 +1,9 @@
+# Runtime state (settings with the monitor token, baseline, incidents, recordings)
+/data/
+/data_archive/
+
+# Build / dependency caches
+node_modules/
+__pycache__/
+*.pyc
+*.log

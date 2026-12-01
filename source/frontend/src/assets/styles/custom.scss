@@ -1,0 +1,13 @@
+$white:    #fff !default;
+$gray-100: #f8f9fa !default;
+$gray-200: #e9ecef !default;
+$gray-300: #dee2e6 !default;
+$gray-400: hsl(210, 0%, 83%) !default;
+$gray-500: hsl(210, 0%, 71%) !default;
+$gray-600: hsl(208, 0%, 46%) !default;
+$gray-700: hsl(210, 0%, 31%) !default;
+$gray-800: hsl(210, 0%, 23%) !default;
+$gray-900: hsl(210, 0%, 15%) !default;
+$black:    #000 !default;
+
+@import "bootstrap/scss/bootstrap";

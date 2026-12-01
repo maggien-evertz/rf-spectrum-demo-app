@@ -1,0 +1,484 @@
+<script setup>
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import DashboardContent from '@/components/dashboard/DashboardContent.vue'
+import Metric from '@/components/Metric.vue'
+import SpectrumChart from '@/components/spectrum/SpectrumChart.vue'
+import { useSpectrumStore } from '@/stores/spectrumStore'
+import { usePrefsStore } from '@/stores/prefsStore'
+
+const store = useSpectrumStore()
+const prefs = usePrefsStore()
+const actionError = ref('')
+const relearning = ref(false)
+const now = ref(Date.now())
+let clock = null
+
+onMounted(() => {
+	// The monitor sweeps back to back (~0.55 s each) while idle; polling at
+	// 0.25 s puts each sweep on screen almost as it lands. Polls with nothing
+	// new come back as a tiny `unchanged` reply (spectrumStore `since`).
+	store.startPolling(250)
+	clock = setInterval(() => { now.value = Date.now() }, 1000)
+})
+onBeforeUnmount(() => {
+	store.stopPolling()
+	clearInterval(clock)
+})
+
+const s = computed(() => store.state)
+
+const STATUS = {
+	monitoring: { label: 'Monitoring', tone: 'ok' },
+	learning: { label: 'Learning baseline', tone: 'info' },
+	connecting: { label: 'Connecting to analyzer', tone: 'info' },
+	error: { label: 'Analyzer unreachable', tone: 'bad' },
+	disabled: { label: 'Disabled', tone: 'muted' },
+	stopped: { label: 'Monitor stopped', tone: 'bad' },
+	offline: { label: 'Monitor offline', tone: 'bad' },
+}
+const statusInfo = computed(() => STATUS[store.status] || STATUS.offline)
+
+const active = computed(() => s.value?.active || [])
+const pending = computed(() => s.value?.pending || [])
+const history = computed(() => [...(s.value?.history || [])].reverse().slice(0, 100))
+
+const learningPct = computed(() => {
+	const l = s.value?.learning
+	return l ? Math.min(100, Math.round((100 * l.collected) / l.target)) : null
+})
+
+const learningEta = computed(() => {
+	const l = s.value?.learning
+	const interval = store.config?.scan?.interval_s
+	if (!l || !interval) return ''
+	return formatDuration((l.target - l.collected) * interval * 1000)
+})
+
+function formatDuration(ms) {
+	const sec = Math.max(0, Math.round(ms / 1000))
+	if (sec < 60) return `${sec}s`
+	const m = Math.floor(sec / 60)
+	if (m < 60) return `${m}m ${String(sec % 60).padStart(2, '0')}s`
+	return `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, '0')}m`
+}
+
+function ago(iso) {
+	if (!iso) return '—'
+	return `${formatDuration(now.value - new Date(iso).getTime())} ago`
+}
+
+function clockTime(iso) {
+	return prefs.formatTime(iso)
+}
+
+// A hopper has no one frequency -- name the band it moves across.
+function freq(t) {
+	return t.hopping ? prefs.formatBand(t.low_mhz, t.high_mhz) : prefs.formatFreq(t.center_mhz)
+}
+
+// Waterfall deep link with some context either side of the signal.
+function waterfallLink(t) {
+	const pad = Math.max(1, (t.high_mhz - t.low_mhz) * 0.5)
+	return { path: '/waterfall', query: { lo: (t.low_mhz - pad).toFixed(3), hi: (t.high_mhz + pad).toFixed(3) } }
+}
+
+function progressTitle(t) {
+	const base = `${t.hits}/${t.window} sweeps, consistent for ${Math.round(t.consistent_for_s)} of ${t.required_s} s`
+	return t.in_grace ? `${base} — briefly below the hit ratio; holding progress during the dropout grace` : base
+}
+
+function progress(t) {
+	const hitPart = Math.min(1, t.hits / t.hits_needed)
+	const timePart = t.required_s > 0 ? Math.min(1, t.consistent_for_s / t.required_s) : 1
+	return Math.round(100 * Math.min(hitPart, timePart))
+}
+
+const EVENT_TEXT = {
+	confirmed: (e) => (e.track.alert_suppressed
+		? `Anomaly re-registered at ${freq(e.track)} (incident suppressed: cooldown)`
+		: `Anomaly registered at ${freq(e.track)}, ${e.track.peak_dbm} dBm (+${e.track.excess_db} dB)${e.alert_id ? ` — incident #${e.alert_id}` : ''}`),
+	cleared: (e) => `Anomaly at ${freq(e.track)} cleared`,
+	baseline_started: (e) => `Learning a new baseline (${e.reason})`,
+	baseline_learned: (e) => `Baseline learned from ${e.sweeps} sweeps, noise floor ${e.noise_floor_dbm} dBm`,
+	equipment_test: (e) => `Equipment test ${e.verdict.toUpperCase()}: ${e.equipment || 'transmitter'} at ${e.frequency_mhz} MHz`,
+	mask_breach: (e) => `Limit mask "${e.mask}" exceeded at ${Number(e.worst_mhz).toFixed(3)} MHz (${e.margin_db > 0 ? '+' : ''}${e.margin_db} dB)`,
+	mask_cleared: (e) => `Limit mask "${e.mask}" back within its limit`,
+	carrier_alarm: (e) => `Carrier "${e.carrier}": ${e.why}`,
+	carrier_ok: (e) => `Carrier "${e.carrier}" back to normal`,
+}
+
+// While an equipment test transmits, its bands are ignored by detection so the
+// radio under test never raises an unauthorized-signal incident -- say so.
+const testInProgress = computed(() => {
+	const t = s.value?.equipment_test
+	return t && t.ignore_ranges_mhz?.length ? t : null
+})
+function eventText(e) {
+	return (EVENT_TEXT[e.type] || ((x) => x.type))(e)
+}
+
+async function relearn() {
+	const ok = window.confirm(
+		'Relearn the baseline now?\n\nMonitoring pauses while the analyzer collects new reference sweeps. '
+		+ 'Make sure no unauthorized transmitters are on the air, or they will be learned as normal.',
+	)
+	if (!ok) return
+	actionError.value = ''
+	relearning.value = true
+	try {
+		await store.requestBaseline()
+	} catch (e) {
+		actionError.value = e.message
+	} finally {
+		relearning.value = false
+	}
+}
+</script>
+
+<template>
+	<DashboardContent title="RF Spectrum Monitor">
+		<template #toolbar>
+			<span class="status-pill" :class="statusInfo.tone">
+				<span class="dot"></span>{{ statusInfo.label }}
+			</span>
+		</template>
+
+		<div class="spectrum-page">
+			<div v-if="!store.monitorOnline && !store.loading" class="banner bad">
+				<icon list="fas" name="circle-exclamation" />
+				<span>
+					The spectrum monitor service isn't running, so nothing is being swept.
+					Close this app and start it again with <code>START.bat</code>.
+				</span>
+			</div>
+			<div v-else-if="s?.status === 'error'" class="banner bad">
+				<icon list="fas" name="plug-circle-xmark" />
+				<span>{{ s.error }}</span>
+			</div>
+			<div v-if="testInProgress" class="banner info">
+				<icon list="fas" name="tower-broadcast" />
+				<span>
+					Equipment test {{ testInProgress.active ? 'in progress' : 'just finished' }} — anomaly detection is ignoring
+					{{ testInProgress.ignore_ranges_mhz.map(([lo, hi]) => `${lo.toFixed(3)}–${hi.toFixed(3)} MHz`).join(', ') }}.
+					<RouterLink to="/rf-test">Open Equipment Test</RouterLink>
+				</span>
+			</div>
+			<div v-if="actionError" class="banner bad">
+				<icon list="fas" name="circle-exclamation" /><span>{{ actionError }}</span>
+			</div>
+
+			<div class="metrics">
+				<Metric title="Analyzer" iconList="fas" iconName="satellite-dish" :value="store.config?.host || '—'">
+					<template #subtitle>
+						{{ s?.trace ? `${s.trace.start_mhz.toFixed(1)}–${s.trace.stop_mhz.toFixed(0)} MHz · ${s.trace.bins} bins` : 'no sweep yet' }}
+					</template>
+				</Metric>
+				<Metric title="Baseline" iconList="fas" iconName="chart-area">
+					<template #value>
+						<span v-if="learningPct !== null">{{ learningPct }}%</span>
+						<span v-else-if="s?.baseline">{{ s.baseline.noise_floor_dbm }} dBm</span>
+						<span v-else>—</span>
+					</template>
+					<template #subtitle>
+						<span v-if="learningPct !== null">Learning · ~{{ learningEta }} left</span>
+						<span v-else-if="s?.baseline">Noise floor · learned {{ ago(s.baseline.created_at) }}</span>
+						<span v-else>Not learned</span>
+					</template>
+				</Metric>
+				<Metric title="Registered" iconList="fas" iconName="triangle-exclamation" :value="active.length">
+					<template #subtitle>Persistent anomalies</template>
+				</Metric>
+				<Metric title="Watching" iconList="fas" iconName="eye" :value="pending.length">
+					<template #subtitle>Candidates not yet persistent</template>
+				</Metric>
+				<Metric title="Last sweep" iconList="fas" iconName="clock" :value="s?.trace ? ago(s.trace.at) : '—'">
+					<template #subtitle>{{ s?.analyzer?.sweep_ms != null ? `${s.analyzer.sweep_ms} ms per sweep` : '' }}</template>
+				</Metric>
+				<div class="actions">
+					<button class="isr-btn" :disabled="relearning || !store.monitorOnline" @click="relearn">
+						<icon list="fas" name="rotate" /> Relearn baseline
+					</button>
+					<RouterLink class="isr-btn" :to="{ path: '/settings', query: { section: 'spectrum' } }">
+						<icon list="fas" name="sliders" /> Settings
+					</RouterLink>
+				</div>
+			</div>
+
+			<div class="panel chart-panel">
+				<div v-if="learningPct !== null" class="learning-bar" :style="{ width: learningPct + '%' }"></div>
+				<SpectrumChart :trace="s?.trace" :active="active" :pending="pending" />
+			</div>
+
+			<div class="lower">
+				<div class="panel">
+					<h2>Anomalies</h2>
+					<div class="scroll">
+						<table v-if="active.length || pending.length">
+							<thead>
+								<tr>
+									<th>Frequency</th><th>Width</th><th>Peak</th><th>Over baseline</th>
+									<th>First seen</th><th>State</th>
+								</tr>
+							</thead>
+							<tbody>
+								<tr v-for="t in active" :key="'a' + t.id" class="active">
+									<td>
+										{{ freq(t) }} <span v-if="t.hopping" class="tag hop" title="Lands on a different channel each sweep">Hopping</span>
+										<RouterLink :to="waterfallLink(t)" class="wf-link" title="View in waterfall"><icon list="fas" name="water" /></RouterLink>
+									</td>
+									<td>{{ t.bandwidth_mhz.toFixed(2) }} MHz</td>
+									<td>{{ t.last_peak_dbm }} dBm</td>
+									<td>+{{ t.excess_db }} dB</td>
+									<td>{{ clockTime(t.first_seen) }}</td>
+									<td><span class="tag bad">Registered</span></td>
+								</tr>
+								<tr v-for="t in pending" :key="'p' + t.id">
+									<td>
+										{{ freq(t) }} <span v-if="t.hopping" class="tag hop" title="Lands on a different channel each sweep">Hopping</span>
+										<RouterLink :to="waterfallLink(t)" class="wf-link" title="View in waterfall"><icon list="fas" name="water" /></RouterLink>
+									</td>
+									<td>{{ t.bandwidth_mhz.toFixed(2) }} MHz</td>
+									<td>{{ t.last_peak_dbm }} dBm</td>
+									<td>+{{ t.excess_db }} dB</td>
+									<td>{{ clockTime(t.first_seen) }}</td>
+									<td>
+										<div class="progress" :class="{ holding: t.in_grace }" :title="progressTitle(t)">
+											<div :style="{ width: progress(t) + '%' }"></div>
+										</div>
+									</td>
+								</tr>
+							</tbody>
+						</table>
+						<p v-else class="empty">
+							{{ s?.status === 'monitoring' ? 'Nothing above baseline.' : 'Detection starts once the baseline is learned.' }}
+						</p>
+					</div>
+				</div>
+				<div class="panel">
+					<h2>Event log</h2>
+					<div class="scroll">
+						<ul v-if="history.length" class="log">
+							<li v-for="(e, i) in history" :key="i" :class="e.type">
+								<time>{{ clockTime(e.at) }}</time>
+								<span>{{ eventText(e) }}</span>
+							</li>
+						</ul>
+						<p v-else class="empty">No events yet.</p>
+					</div>
+				</div>
+			</div>
+
+		</div>
+	</DashboardContent>
+</template>
+
+<style scoped>
+.spectrum-page {
+	position: relative;
+	width: 100%;
+	flex: 1;
+	min-height: 0;
+	display: flex;
+	flex-direction: column;
+	gap: 0.75rem;
+}
+
+.status-pill {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.4rem;
+	padding: 0.15rem 0.7rem;
+	border-radius: 999px;
+	font-size: 0.9rem;
+	font-weight: 600;
+	border: 1px solid currentColor;
+	white-space: nowrap;
+}
+.status-pill .dot {
+	width: 0.55rem;
+	height: 0.55rem;
+	border-radius: 50%;
+	background: currentColor;
+}
+.ok { color: var(--color-success); }
+.info { color: var(--color-accent); }
+.bad { color: var(--color-error); }
+.muted { color: var(--color-text-muted); }
+
+.banner {
+	display: flex;
+	align-items: center;
+	gap: 0.6rem;
+	padding: 0.6rem 0.9rem;
+	border: 1px solid currentColor;
+	background: rgba(239, 68, 68, 0.08);
+	border-radius: 6px;
+}
+.banner.info { background: rgba(33, 177, 243, 0.08); }
+.banner a { color: var(--color-accent); margin-left: 0.3rem; }
+.banner span { color: var(--color-text-secondary); }
+.log li.equipment_test span { color: var(--color-accent); }
+.banner code { color: var(--color-text-primary); }
+
+.metrics {
+	display: flex;
+	gap: 0.5rem;
+	flex-wrap: wrap;
+}
+.metrics > :deep(.metric) { min-width: 160px; }
+
+.actions {
+	display: flex;
+	flex-direction: column;
+	gap: 0.4rem;
+	justify-content: center;
+}
+
+.panel {
+	position: relative;
+	border: 2px solid #383838;
+	background: linear-gradient(180deg, rgb(25, 25, 25) 0%, rgb(20, 20, 20) 100%);
+	display: flex;
+	flex-direction: column;
+	min-height: 0;
+}
+
+.chart-panel {
+	flex: 3 1 0;
+	min-height: 260px;
+	padding: 0.5rem 0.75rem 0.25rem;
+}
+
+.learning-bar {
+	position: absolute;
+	top: 0;
+	left: 0;
+	height: 3px;
+	background: var(--color-accent);
+	transition: width 0.5s ease;
+}
+
+.lower {
+	flex: 2 1 0;
+	min-height: 200px;
+	display: grid;
+	grid-template-columns: 3fr 2fr;
+	gap: 0.75rem;
+}
+
+.panel h2 {
+	margin: 0;
+	padding: 0.5rem 0.75rem;
+	font-size: 0.95rem;
+	text-transform: uppercase;
+	letter-spacing: 0.5px;
+	color: var(--color-text-muted);
+	border-bottom: 1px solid #383838;
+}
+
+.scroll {
+	flex: 1;
+	overflow-y: auto;
+	min-height: 0;
+}
+
+table {
+	width: 100%;
+	border-collapse: collapse;
+	font-size: 0.95rem;
+}
+th {
+	position: sticky;
+	top: 0;
+	background: #1b1b1b;
+	color: var(--color-text-muted);
+	font-weight: 500;
+	text-align: left;
+	padding: 0.4rem 0.75rem;
+}
+td {
+	padding: 0.45rem 0.75rem;
+	border-bottom: 1px solid rgba(133, 133, 133, 0.08);
+	color: var(--color-text-secondary);
+	white-space: nowrap;
+}
+tr.active td:first-child {
+	color: var(--color-error);
+	font-weight: 600;
+}
+
+.tag {
+	font-size: 0.8rem;
+	font-weight: 600;
+	padding: 0.1rem 0.5rem;
+	border: 1px solid currentColor;
+	border-radius: 4px;
+}
+
+.progress {
+	width: 110px;
+	height: 6px;
+	background: #333;
+	border-radius: 3px;
+	overflow: hidden;
+}
+.progress.holding > div { background: var(--color-text-muted); }
+.wf-link { color: var(--color-text-muted); margin-left: 0.4rem; }
+.wf-link:hover { color: var(--color-accent); }
+.tag.hop { color: var(--color-accent); margin-left: 0.35rem; font-size: 0.72rem; }
+.progress > div {
+	height: 100%;
+	background: var(--color-warning);
+}
+
+.log {
+	list-style: none;
+	margin: 0;
+	padding: 0;
+}
+.log li {
+	display: flex;
+	gap: 0.75rem;
+	padding: 0.4rem 0.75rem;
+	border-bottom: 1px solid rgba(133, 133, 133, 0.08);
+	font-size: 0.9rem;
+	color: var(--color-text-secondary);
+}
+.log time {
+	color: var(--color-text-muted);
+	white-space: nowrap;
+	font-variant-numeric: tabular-nums;
+}
+.log li.confirmed span { color: var(--color-error); }
+.log li.cleared span { color: var(--color-success); }
+
+.empty {
+	margin: 0;
+	padding: 1rem 0.75rem;
+	color: var(--color-text-muted);
+}
+
+.isr-btn {
+	text-decoration: none;
+	display: inline-flex;
+	align-items: center;
+	gap: 0.35rem;
+	padding: 6px 14px;
+	color: #fff;
+	border: 1px solid #5a5a5a;
+	border-radius: 8px;
+	font-weight: 600;
+	cursor: pointer;
+	white-space: nowrap;
+	background: rgba(64, 64, 64, 0.8);
+	display: inline-flex;
+	align-items: center;
+	gap: 0.4rem;
+}
+.isr-btn:hover:not(:disabled) { border-color: var(--color-accent); }
+.isr-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+
+@media (max-width: 1100px) {
+	.lower { grid-template-columns: 1fr; }
+}
+</style>

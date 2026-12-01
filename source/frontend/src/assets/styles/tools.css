@@ -1,0 +1,112 @@
+/* Shared look for the tool pages (Analysis, Band Recorder, Report, Wall). Everything is
+   under .tools so it never leaks into the older pages, which style their
+   own controls. */
+
+/* Panels match the eVISR pages (RF Spectrum, Equipment Test): square 2px
+   border, dark gradient, and a muted uppercase header strip. */
+.tools .card {
+	background: linear-gradient(180deg, rgb(25, 25, 25) 0%, rgb(20, 20, 20) 100%);
+	border: 2px solid #383838;
+	border-radius: 0;
+	padding: 0.75rem;
+	display: flex;
+	flex-direction: column;
+	gap: 0.6rem;
+	min-width: 0;
+}
+.tools h2 { margin: 0; font-size: 0.95rem; font-weight: 600; color: var(--color-text-primary); display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
+.tools .card > h2 {
+	margin: -0.75rem -0.75rem 0.15rem;
+	padding: 0.5rem 0.75rem;
+	text-transform: uppercase;
+	letter-spacing: 0.5px;
+	color: var(--color-text-muted);
+	border-bottom: 1px solid #383838;
+}
+/* eVISR panel headers carry no icon. */
+.tools .card > h2 > :first-child:not(.sub):not(.rec-dot):not(button):not(.count) { display: none; }
+.tools h2 .sub, .tools h3 .sub { font-size: 0.8rem; font-weight: 400; color: var(--color-text-muted); text-transform: none; letter-spacing: 0; }
+.tools h3 { margin: 0.25rem 0 0; font-size: 0.82rem; font-weight: 600; color: var(--color-text-muted); text-transform: uppercase; letter-spacing: 0.5px; }
+.tools .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 0.6rem; }
+.tools .grid .wide { grid-column: 1 / -1; }
+.tools label { display: flex; flex-direction: column; gap: 0.25rem; font-size: 0.85rem; color: var(--color-text-secondary); }
+.tools label small { color: var(--color-text-muted); font-size: 0.75rem; }
+.tools label.check { flex-direction: row; align-items: center; gap: 0.4rem; }
+.tools input:not([type='checkbox']):not([type='range']), .tools select, .tools textarea {
+	background: var(--color-bg-sunken);
+	color: var(--color-text-primary);
+	border: 1px solid var(--color-border);
+	border-radius: 6px;
+	padding: 0.35rem 0.5rem;
+	font-size: 0.92rem;
+	width: 100%;
+	font-family: inherit;
+}
+.tools input:focus, .tools select:focus, .tools textarea:focus { outline: 2px solid var(--color-focus-ring); outline-offset: 0; }
+.tools .hint { font-size: 0.85rem; color: var(--color-text-muted); margin: 0; }
+.tools .warn { font-size: 0.85rem; color: var(--color-warning); margin: 0; }
+.tools .error { color: #ff6a5e; font-size: 0.85rem; margin: 0; }
+.tools .ok { color: #81c784; font-size: 0.85rem; }
+.tools .btns { display: flex; gap: 0.5rem; align-items: center; justify-content: flex-end; flex-wrap: wrap; }
+.tools .btns .error, .tools .btns .ok, .tools .btns .hint { margin-right: auto; }
+
+.tools .isr-btn {
+	padding: 6px 16px;
+	color: #fff;
+	border: 1px solid #5a5a5a;
+	border-radius: 8px;
+	font-weight: 600;
+	cursor: pointer;
+	background: rgba(64, 64, 64, 0.8);
+	display: inline-flex;
+	align-items: center;
+	gap: 0.35rem;
+	text-decoration: none;
+	font-size: 0.9rem;
+}
+.tools .isr-btn.sm { padding: 3px 11px; font-size: 0.84rem; }
+.tools .isr-btn.primary { background: var(--color-action); border-color: var(--color-action-hover); }
+.tools .isr-btn.primary:hover:not(:disabled) { background: var(--color-action-hover); }
+.tools .isr-btn.danger { background: rgba(255, 47, 32, 0.25); border-color: rgba(255, 47, 32, 0.6); }
+.tools .isr-btn:hover:not(:disabled) { border-color: var(--color-accent); }
+.tools .isr-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+.tools .icon-btn {
+	background: none;
+	border: 1px solid transparent;
+	color: var(--color-text-secondary);
+	border-radius: 6px;
+	padding: 0.2rem 0.4rem;
+	cursor: pointer;
+	display: inline-flex;
+	align-items: center;
+	text-decoration: none;
+}
+.tools .icon-btn:hover:not(:disabled) { border-color: var(--color-accent); color: var(--color-text-primary); }
+.tools .icon-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+
+.tools .seg { display: inline-flex; border: 1px solid #5a5a5a; border-radius: 8px; overflow: hidden; }
+.tools .seg button { background: transparent; color: var(--color-text-secondary); border: none; padding: 4px 14px; font-weight: 600; cursor: pointer; }
+.tools .seg button.on { background: var(--color-action); color: #fff; }
+
+.tools .banner { display: flex; gap: 0.6rem; align-items: center; padding: 0.6rem 0.9rem; border-radius: 0; }
+.tools .banner.bad { background: rgba(255, 47, 32, 0.12); border: 1px solid rgba(255, 47, 32, 0.4); color: #ffb3ad; }
+.tools .banner.info { background: rgba(33, 177, 243, 0.08); border: 1px solid rgba(33, 177, 243, 0.3); color: var(--color-text-secondary); }
+
+.tools table { width: 100%; border-collapse: collapse; font-size: 0.88rem; }
+.tools th { text-align: left; color: var(--color-text-muted); font-weight: 600; font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.4px; padding: 0.35rem 0.5rem; position: sticky; top: 0; background: #191919; border-bottom: 1px solid #383838; }
+.tools td { padding: 0.3rem 0.5rem; color: var(--color-text-secondary); border-bottom: 1px solid rgba(133, 133, 133, 0.08); font-variant-numeric: tabular-nums; }
+.tools td.num, .tools th.num { text-align: right; }
+.tools tbody tr.clickable { cursor: pointer; }
+.tools tbody tr.clickable:hover td { background: rgba(33, 177, 243, 0.04); }
+
+.tools .stats { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 0.6rem; }
+.tools .stat { background: rgba(255, 255, 255, 0.02); border: 2px solid #383838; border-radius: 0; padding: 0.5rem 0.7rem; }
+.tools .stat small { display: block; font-size: 0.72rem; color: var(--color-text-muted); text-transform: uppercase; letter-spacing: 0.4px; }
+.tools .stat b { font-size: 1.25rem; color: var(--color-text-primary); font-variant-numeric: tabular-nums; font-weight: 600; }
+.tools .stat span { font-size: 0.8rem; color: var(--color-text-muted); margin-left: 0.25rem; }
+
+.tools .pill { display: inline-block; font-size: 0.72rem; font-weight: 700; padding: 1px 8px; border-radius: 10px; text-transform: uppercase; letter-spacing: 0.4px; }
+.tools .pill.ok { background: rgba(16, 185, 129, 0.15); color: #34d399; }
+.tools .pill.bad { background: rgba(239, 68, 68, 0.18); color: #f87171; }
+.tools .pill.warn { background: rgba(245, 158, 11, 0.18); color: #fbbf24; }
+.tools .pill.idle { background: rgba(255, 255, 255, 0.08); color: var(--color-text-muted); }
