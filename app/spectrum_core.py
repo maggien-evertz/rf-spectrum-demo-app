@@ -40,6 +40,8 @@ STATE_PATH = os.path.join(SPECTRUM_DIR, 'spectrum_state.json')
 # so it says for certain whether a monitor is running -- unlike the age of the
 # state file, which still looks fresh for a while after a hard stop.
 MONITOR_LOCK_PATH = os.path.join(SPECTRUM_DIR, 'spectrum_monitor.lock')
+# Written by server.py to ask the monitor to empty its event log.
+HISTORY_CLEAR_PATH = os.path.join(SPECTRUM_DIR, 'history_clear.json')
 
 
 def _lock_file(f):

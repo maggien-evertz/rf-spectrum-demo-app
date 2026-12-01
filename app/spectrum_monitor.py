@@ -109,6 +109,9 @@ class Monitor:
         self.pending_alerts = []
         prev = sc.read_json(sc.STATE_PATH) or {}
         self.history = list(prev.get('history') or [])[-sc.HISTORY_LIMIT:]
+        # A clear requested while the monitor was down still applies at start.
+        self.history_cleared_id = prev.get('history_cleared_id')
+        self._last_status = None
         self.last_error = None
         self.consecutive_errors = 0
         self.last_sweep = None
@@ -278,6 +281,7 @@ class Monitor:
         self.cfg = sc.load_config()
         self._poll_command()
         self._poll_rec_command()
+        self._poll_history_clear()
         self._poll_scan_command()
         self._flush_results()
         self._flush_events()
@@ -509,6 +513,15 @@ class Monitor:
         self._flush_alerts()
         return max(0.0, float(self.cfg['scan']['interval_s']) - (time.time() - t0))
 
+    def _poll_history_clear(self):
+        cmd = sc.read_json(sc.HISTORY_CLEAR_PATH)
+        if not isinstance(cmd, dict) or not cmd.get('id') or cmd['id'] == self.history_cleared_id:
+            return
+        self.history_cleared_id = cmd['id']
+        self.history = []
+        log(f'event log cleared by {cmd.get("requested_by") or "?"}')
+        self._write_state(self._last_status or 'connecting')
+
     def _smoothed(self, start, delta, power, now):
         """Sliding mean of the recent sweeps on this grid, for display."""
         key = (start, delta, power.size)
@@ -542,6 +555,7 @@ class Monitor:
         return out
 
     def _write_state(self, status):
+        self._last_status = status
         now = time.time()
         tracks = (self.detector.snapshot(now)
                   if (self.detector and status == 'monitoring' and self._baseline_confirmed()) else [])
@@ -565,6 +579,7 @@ class Monitor:
             'focus': self._focus_summary(),
             'trace': self._display() if status in ('learning', 'monitoring') else None,
             'history': self.history,
+            'history_cleared_id': self.history_cleared_id,
         }
         try:
             sc.write_json_atomic(sc.STATE_PATH, state)

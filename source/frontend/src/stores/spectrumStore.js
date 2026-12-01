@@ -104,6 +104,10 @@ export const useSpectrumStore = defineStore('spectrum', () => {
 		}
 	}
 
+	async function clearHistory() {
+		await post('history/clear')
+	}
+
 	async function requestBaseline() {
 		await post('baseline')
 		await fetchStatus()
@@ -131,7 +135,7 @@ export const useSpectrumStore = defineStore('spectrum', () => {
 
 	return {
 		state, config, monitorOnline, status, loading, errored, errorMessage, saving,
-		fetchStatus, startPolling, stopPolling, saveConfig, requestBaseline,
+		fetchStatus, startPolling, stopPolling, saveConfig, requestBaseline, clearHistory,
 		fetchNetwork, setNetwork,
 	}
 })

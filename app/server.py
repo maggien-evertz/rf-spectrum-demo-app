@@ -221,6 +221,18 @@ def _network_view(net):
             'restart_required': bool(net.get('restartRequired'))}
 
 
+@app.post('/api/spectrum/history/clear')
+def spectrum_clear_history():
+    """Empties the RF Spectrum page's event log (the monitor holds it in memory)."""
+    try:
+        spectrum_core.write_json_atomic(spectrum_core.HISTORY_CLEAR_PATH, {
+            'id': secrets.token_hex(8), 'requested_at': spectrum_core.utc_now_iso(), 'requested_by': _who()})
+    except OSError as e:
+        return jsonify({'success': False, 'message': f'Failed to save: {e}'}), 500
+    logger.info(f'event log clear requested by {_who()}')
+    return jsonify({'success': True})
+
+
 @app.get('/api/spectrum/network')
 def spectrum_get_network():
     cfg = spectrum_core.load_config()

@@ -117,6 +117,21 @@ function eventText(e) {
 	return (EVENT_TEXT[e.type] || ((x) => x.type))(e)
 }
 
+const clearing = ref(false)
+async function clearLog() {
+	if (!window.confirm('Clear the event log? This cannot be undone.')) return
+	clearing.value = true
+	actionError.value = ''
+	try {
+		await store.clearHistory()
+		// The monitor empties it on its next step (well under a second).
+		setTimeout(() => { clearing.value = false }, 1500)
+	} catch (e) {
+		actionError.value = e.message
+		clearing.value = false
+	}
+}
+
 async function relearn() {
 	const ok = window.confirm(
 		'Relearn the baseline now?\n\nMonitoring pauses while the analyzer collects new reference sweeps. '
@@ -255,7 +270,11 @@ async function relearn() {
 					</div>
 				</div>
 				<div class="panel">
-					<h2>Event log</h2>
+					<h2>Event Log
+						<button class="clear-log" :disabled="clearing || !history.length" title="Empty the event log" @click="clearLog">
+							<icon list="fas" name="trash-can" /> {{ clearing ? 'Clearing…' : 'Clear' }}
+						</button>
+					</h2>
 					<div class="scroll">
 						<ul v-if="history.length" class="log">
 							<li v-for="(e, i) in history" :key="i" :class="e.type">
@@ -366,7 +385,16 @@ async function relearn() {
 	gap: 0.75rem;
 }
 
+.clear-log {
+	margin-left: auto; display: inline-flex; align-items: center; gap: 0.35rem; padding: 2px 10px;
+	font-size: 0.78rem; font-weight: 600; text-transform: none; letter-spacing: 0; color: #fff; cursor: pointer;
+	background: rgba(64, 64, 64, 0.8); border: 1px solid #5a5a5a; border-radius: 8px;
+}
+.clear-log:hover:not(:disabled) { border-color: var(--color-accent); }
+.clear-log:disabled { opacity: 0.45; cursor: not-allowed; }
 .panel h2 {
+	display: flex;
+	align-items: center;
 	margin: 0;
 	padding: 0.5rem 0.75rem;
 	font-size: 0.95rem;
