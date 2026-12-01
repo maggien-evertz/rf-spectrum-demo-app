@@ -89,6 +89,7 @@ os.environ['SPECTRUM_DIR'] = DATA_DIR
 from flask import Flask, Response, jsonify, request, send_from_directory  # noqa: E402
 
 import analysis_core  # noqa: E402
+import blindscan_core  # noqa: E402
 import demod_core  # noqa: E402
 import recording_core  # noqa: E402
 import rftest_core  # noqa: E402
@@ -965,6 +966,36 @@ def analysis_health():
     doc = _cached_json(analysis_core.HEALTH_PATH) or {}
     return jsonify({'success': True, 'health': doc.get('health'), 'error': doc.get('error'),
                     'updated_epoch': doc.get('updated_epoch')})
+
+
+@app.get('/api/analysis/blindscan')
+def analysis_blindscan_get():
+    state = _cached_json(blindscan_core.STATE_PATH) or {}
+    caps = _demod_capabilities(_cached_json(demod_core.STATE_PATH) or {})
+    return jsonify({'success': True, 'state': state, 'defaults': blindscan_core.DEFAULT_PARAMS,
+                    'capabilities': caps, 'monitor_online': spectrum_core.monitor_running()})
+
+
+@app.post('/api/analysis/blindscan')
+def analysis_blindscan_post():
+    """{action: start, params} or {action: stop} -> the monitor runs it between sweeps."""
+    data = _body()
+    action = data.get('action')
+    cmd = {'id': secrets.token_hex(8), 'action': action, 'requested_at': spectrum_core.utc_now_iso(),
+           'requested_by': request.remote_addr or ''}
+    if action == 'start':
+        caps = _demod_capabilities(_cached_json(demod_core.STATE_PATH) or {})
+        params, errors = blindscan_core.validate_params(data.get('params') or {}, caps)
+        if errors:
+            return jsonify({'success': False, 'message': '; '.join(errors)}), 400
+        cmd.update(params=params, scan_id=blindscan_core.new_id())
+    elif action != 'stop':
+        return jsonify({'success': False, 'message': 'action must be start or stop'}), 400
+    try:
+        spectrum_core.write_json_atomic(blindscan_core.COMMAND_PATH, cmd)
+    except OSError as e:
+        return jsonify({'success': False, 'message': f'Failed to save: {e}'}), 500
+    return jsonify({'success': True, 'scan_id': cmd.get('scan_id')})
 
 
 @app.post('/api/spectrum/event')

@@ -14,6 +14,7 @@ and not in the eVISR git repo.
 | `app\*_core.py`, `app\spectrum_monitor.py` | Copied from eVISR. Changes: the monitor posts to `/api/...` instead of `/evisr/api/...`, the analyzer session name, the monitor docstring, and a faster live view: display-only full-span sweeps use `DISPLAY_AVERAGES` (1), the trace/waterfall show a ~1 s sliding mean (`DISPLAY_SMOOTH_*`), `FULL_MIN_INTERVAL_S` is 0.25 with `FULL_ROWS` 1440, and the full waterfall is saved as a small per-sweep tail file plus the whole history every 5 s (`merge_tail`, also used by `server.py`). |
 | `app\recording_core.py` | New (not from eVISR): band recordings. The monitor sweeps the chosen span and appends each sweep to `data\recordings\<id>.bin` (float64 time + int16 centi-dBm per point; row count = file size ÷ row size) with metadata in `<id>.json`. Started/stopped via `data\recording_command.json`, live status in `data\recording_state.json`. An equipment test pre-empts it; a recording faster than one sweep per 5 s (`SHARE_INTERVAL_S`) pauses the waterfall focus and signal analyzer, a slower one shares. Records the spectrum only: the 7881SA API has no raw IQ/audio. |
 | `app\analysis_core.py` | New: the Analysis tools' maths and validation. The monitor runs one-off jobs from `data\analysis_job.json` (channel power / OBW / ACPR, the unit's ACE carrier extraction via `/api/decimator/ace/`, mask learning) and writes `analysis_result.json`; A/B "lab" sweeps from `analysis_lab.json` (keep-alive like the focus); limit masks (`masks.json`, own peak-detector sweep each, incident via `POST /api/spectrum/event`, 10 min cooldown per mask); carrier watch (`carriers.json`, demodulator SNR/lock checks, incident after 2 failures); occupancy counts by hour and date from every analysed sweep (`occupancy.json`); analyzer health from getStatus once a minute (`analyzer_health.json`). Analyzer settings the unit accepts (checked on the unit, from its GUI's JSON schema): detector Normal/Peak, `rbwMode: Manual` with RBW 1 Hz-15 MHz, attenuation 0-45 dB, averages up to 256, optimization Speed/Spurious. The licence reports 1 RF port, so there is no cross-pol or multi-input tool. |
+| `app\blindscan_core.py` | New: blind scan. The band (up to 3000 MHz) is cut into 200 MHz spans overlapping by 70 MHz; each span gets ACE (`/api/decimator/ace/`) plus a sweep for the plot. Carriers cut by an inner span edge are left to the neighbour and duplicates merged. Then each carrier is demodulated: symbol rate = ACE width / (1 + roll-off), tried as DVB-S2 (20%) then DVB-S (35%) with a QPSK coding, and once locked re-run with the unit's own symbol-rate/frequency error applied (refine). Lock counts only with SNR >= 6 dB and frequency error < SR/4 (the unit "locks" on noise). One analyzer call per monitor step, interleaved with monitoring like Carrier watch. Command `data\blindscan_command.json`, state `data\blindscan_state.json` (`/api/analysis/blindscan`, keeps 1024 symbols per locked carrier). Tests: `tests\test_blindscan_core.py`. |
 | `app\web\` | Built frontend (output of `npm run build`). |
 | `app\tests\` | eVISR's Python unit tests for the core modules (`..\python\python.exe -m unittest discover tests` from `app\`). |
 | `defaults\` | `spectrum.json` and `rftest_profiles.json`, copied into `data\` on first run. |
@@ -75,6 +76,16 @@ npm run build                            # writes ..\..\app\web
   `utils/identify.js` (signal "looks like" hints, used on the Waterfall selection, incidents,
   carrier finder, occupancy, report) and `utils/compare.js` (reference trace, shared by the Waterfall
   page and the recording player via localStorage; `WaterfallView.vue` has a `reference` prop).
+- `utils/constellationAnalysis.js` (new, tests in `__tests__/constellationAnalysis.spec.js`): fits the ideal
+  QPSK/8PSK/16APSK/32APSK constellation (DVB-S2 ring ratios per code rate) to the demodulator's symbols
+  (power normalise, coarse rotation search, decision-directed complex gain) and measures MER/EVM (TR 101 290),
+  phase/amplitude error, tangential vs radial error, I/Q gain imbalance, quadrature error, origin offset and
+  per-ring radius ratio/phase (APSK compression, AM/PM), plus link margin against the EN 302 307 / EN 300 421
+  QEF Es/N0 and modulation detection (highest order whose points are all used). Shown in the
+  `SignalAnalyzer.vue` "Constellation Analysis" panel; `ConstellationView.vue` has an `ideal` overlay prop.
+- `components/analysis/BlindScanPanel.vue` (Analysis tab `blindscan`) and `MiniConstellation.vue`: scan form
+  (saved in `rfdemo.analysis.blindscan`), progress, spectrum with carriers, results table, per-carrier
+  constellation analysis and best DVB-S2 MODCOD, CSV export, Open in Signal Analyzer, Add to Carrier Watch.
 - `pages/Incidents.vue` + `stores/incidentsStore.js` are new. They replace eVISR's
   Incident Monitor, backed by `data\incidents.json`.
 

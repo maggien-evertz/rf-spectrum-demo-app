@@ -6,6 +6,7 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import ConstellationView from '@/components/spectrum/ConstellationView.vue'
 import { useDemodStore } from '@/stores/demodStore'
 import { constellationOrder, formatFreqError, modcodsFor, sameSettings, signalQuality } from '@/utils/constellation'
+import { analyseConstellation, detectModulation, diagnose, ebN0, idealConstellation, parseModcod, requiredEsN0 } from '@/utils/constellationAnalysis'
 
 const demod = useDemodStore()
 const plot = ref(null)
@@ -15,9 +16,9 @@ const VIEW_KEY = 'rfdemo.demod.view'
 
 function loadView() {
 	try {
-		return { persistence: 2, pointSize: 1.6, ...JSON.parse(localStorage.getItem(VIEW_KEY) || '{}') }
+		return { persistence: 2, pointSize: 1.6, showIdeal: true, ...JSON.parse(localStorage.getItem(VIEW_KEY) || '{}') }
 	} catch {
-		return { persistence: 2, pointSize: 1.6 }
+		return { persistence: 2, pointSize: 1.6, showIdeal: true }
 	}
 }
 const view = ref(loadView())
@@ -121,6 +122,36 @@ const spark = computed(() => {
 	return { d, lo, hi, W, H }
 })
 
+// ------------------------------------------------------ constellation analysis
+
+const modcod = computed(() => demod.request?.settings?.modcod || demod.resultSettings?.modcod || demod.draft?.modcod)
+const mc = computed(() => parseModcod(modcod.value))
+const ideal = computed(() => (mc.value ? idealConstellation(mc.value.order, mc.value.rateText) : null))
+const lastIq = computed(() => demod.batches[demod.batches.length - 1]?.iq || null)
+const ana = computed(() => (lastIq.value && ideal.value ? analyseConstellation(lastIq.value, ideal.value) : null))
+const detected = computed(() => (lastIq.value ? detectModulation(lastIq.value) : null))
+const reqEsN0 = computed(() => requiredEsN0(modcod.value))
+const margin = computed(() => (ana.value?.resolved && reqEsN0.value != null ? ana.value.mer_db - reqEsN0.value : null))
+const ebn0 = computed(() => (ana.value?.resolved ? ebN0(ana.value.mer_db, modcod.value) : null))
+const findings = computed(() => diagnose(ana.value, { configuredOrder: mc.value?.order, detected: detected.value, marginDb: margin.value }))
+const merTrend = computed(() => (ideal.value ? demod.batches.map((b) => analyseConstellation(b.iq, ideal.value)?.mer_db).filter((v) => v != null) : []))
+const idealOverlay = computed(() => (view.value.showIdeal && ana.value?.resolved ? ana.value.ideal_raw : null))
+const minMer = computed(() => ({ 4: 7, 8: 11, 16: 13, 32: 16 })[ana.value?.order] ?? 7)
+const f = (v, d = 1) => (v == null || !Number.isFinite(v) ? '—' : v.toFixed(d))
+const sgn = (v, d = 1) => (v == null || !Number.isFinite(v) ? '—' : `${v >= 0 ? '+' : '−'}${Math.abs(v).toFixed(d)}`)
+function tone(v, warn, bad) { return v == null ? '' : Math.abs(v) >= bad ? 'bad' : Math.abs(v) >= warn ? 'warn' : 'ok' }
+const merSpark = computed(() => {
+	const pts = merTrend.value
+	if (pts.length < 2) return null
+	const lo = Math.min(...pts)
+	const hi = Math.max(...pts)
+	const span = Math.max(0.5, hi - lo)
+	const W = 160
+	const H = 40
+	return { d: pts.map((v, i) => `${(i / (pts.length - 1)) * W},${H - 4 - ((v - lo) / span) * (H - 8)}`).join(' '), lo, hi, W, H }
+})
+function ringName(k, n) { return k === 0 ? 'Inner' : k === n - 1 ? 'Outer' : 'Middle' }
+
 function saveImage() {
 	const c = plot.value?.snapshot()
 	if (!c) return
@@ -216,11 +247,12 @@ function saveImage() {
 						<option :value="2.5">Large</option>
 					</select>
 				</label>
+				<label class="inline check"><input v-model="view.showIdeal" type="checkbox" /> Ideal Points</label>
 				<button class="isr-btn sm" :disabled="!demod.batches.length" @click="demod.clearPoints()"><icon list="fas" name="eraser" /> Clear</button>
 				<button class="isr-btn sm" :disabled="!demod.batches.length" @click="saveImage"><icon list="fas" name="image" /> Save image</button>
 			</div>
 			<div class="plot-area">
-				<ConstellationView ref="plot" :batches="demod.batches" :persistence="view.persistence" :point-size="view.pointSize" />
+				<ConstellationView ref="plot" :batches="demod.batches" :persistence="view.persistence" :point-size="view.pointSize" :ideal="idealOverlay" />
 			</div>
 		</section>
 
@@ -251,6 +283,63 @@ function saveImage() {
 			</p>
 			<p v-if="demod.errored" class="msg bad">{{ demod.errorMessage }}</p>
 		</section>
+
+		<section class="analysis">
+			<h3>Constellation Analysis
+				<small v-if="ana">{{ ana.symbols.toLocaleString() }} Symbols · Fitted to {{ ana.label }}{{ mc && mc.rateText ? ' ' + mc.rateText : '' }} · Residual Rotation {{ sgn(ana.residual_rotation_deg) }}°</small>
+			</h3>
+			<p v-if="!ana" class="hint">{{ !ideal ? 'Choose a modulation / coding to analyse against.' : 'Start the signal analyzer: the analysis runs on each result.' }}</p>
+			<template v-else>
+				<div class="tiles">
+					<div class="tile" :class="ana.resolved ? 'ok' : 'bad'"><small>MER</small><b>{{ f(ana.mer_db) }}</b><span>dB</span></div>
+					<div class="tile"><small>EVM RMS / Peak</small><b>{{ f(ana.evm_rms_pct) }}</b><span>% / {{ f(ana.evm_peak_pct, 0) }}%</span></div>
+					<div class="tile" :class="margin == null ? '' : margin < 0 ? 'bad' : margin < 2 ? 'warn' : 'ok'"><small>Link Margin</small><b>{{ sgn(margin) }}</b><span>dB<template v-if="reqEsN0 != null"> (QEF {{ f(reqEsN0, 2) }} dB)</template></span></div>
+					<div class="tile"><small>Eb/N0 (From MER)</small><b>{{ f(ebn0) }}</b><span>dB</span></div>
+					<div class="tile" :class="detected && mc && detected.resolved && detected.order !== mc.order ? 'warn' : ''"><small>Detected Modulation</small><b>{{ detected && detected.resolved ? detected.label : '—' }}</b><span v-if="detected && detected.resolved && mc">{{ detected.order === mc.order ? 'Matches Settings' : 'Settings Differ' }}</span></div>
+					<div class="tile"><small>Unit SNR / MER</small><b>{{ f(latest?.snr_db) }}</b><span>/ {{ f(ana.mer_db) }} dB</span></div>
+					<div class="tile"><small>Phase Error RMS</small><b>{{ f(ana.phase_err_rms_deg, 2) }}</b><span>°</span></div>
+					<div class="tile"><small>Amplitude Error RMS</small><b>{{ f(ana.amp_err_rms_pct) }}</b><span>%</span></div>
+					<div class="tile" :class="tone(ana.tangential_vs_radial_db, 3, 6)"><small>Tangential vs Radial</small><b>{{ sgn(ana.tangential_vs_radial_db) }}</b><span>dB</span></div>
+					<div class="tile" :class="tone(ana.iq_gain_imbalance_db, 0.5, 1)"><small>I/Q Gain Imbalance</small><b>{{ sgn(ana.iq_gain_imbalance_db, 2) }}</b><span>dB</span></div>
+					<div class="tile" :class="tone(ana.quadrature_error_deg, 2, 5)"><small>Quadrature Error</small><b>{{ sgn(ana.quadrature_error_deg, 2) }}</b><span>°</span></div>
+					<div class="tile" :class="ana.origin_offset_dbc > -25 ? 'warn' : ''"><small>Origin Offset</small><b>{{ ana.origin_offset_dbc <= -59.9 ? '< −60' : f(ana.origin_offset_dbc) }}</b><span>dBc</span></div>
+				</div>
+				<div class="lower">
+					<ul class="findings">
+						<li v-for="(x, k) in findings" :key="k" :class="x.tone">
+							<icon list="fas" :name="x.tone === 'ok' ? 'circle-check' : x.tone === 'bad' ? 'circle-xmark' : 'triangle-exclamation'" /> {{ x.text }}
+						</li>
+					</ul>
+					<table v-if="ana.rings.length > 1" class="rings">
+						<thead><tr><th>Ring</th><th>Points</th><th>Symbols</th><th>Radius Ratio</th><th>Ideal</th><th>Error</th><th>Phase vs Inner</th><th>MER</th></tr></thead>
+						<tbody>
+							<tr v-for="(r, k) in ana.rings" :key="k">
+								<td>{{ ringName(k, ana.rings.length) }}</td>
+								<td>{{ r.count }}</td>
+								<td>{{ r.symbols }}</td>
+								<td>{{ f(r.ratio, 3) }}</td>
+								<td>{{ f(r.ideal_ratio, 3) }}</td>
+								<td :class="k ? tone(r.ratio_error_pct, 2, 4) : ''">{{ k === 0 ? '—' : sgn(r.ratio_error_pct) + '%' }}</td>
+								<td :class="k ? tone(r.phase_vs_inner_deg, 2, 4) : ''">{{ k === 0 ? '—' : sgn(r.phase_vs_inner_deg) + '°' }}</td>
+								<td>{{ f(r.mer_db) }} dB</td>
+							</tr>
+						</tbody>
+					</table>
+					<div v-if="merSpark" class="spark mer">
+						<div class="spark-head"><span>MER, Last {{ merTrend.length }} Results</span><span>{{ merSpark.lo.toFixed(1) }}–{{ merSpark.hi.toFixed(1) }} dB</span></div>
+						<svg :viewBox="'0 0 ' + merSpark.W + ' ' + merSpark.H" preserveAspectRatio="none">
+							<polyline :points="merSpark.d" fill="none" stroke="#34d399" stroke-width="1.5" vector-effect="non-scaling-stroke" />
+						</svg>
+					</div>
+				</div>
+				<p class="hint">
+					MER and EVM follow ETSI TR 101 290, measured against the ideal {{ ana.label }} points after fitting scale and rotation (red crosses on the plot).
+					Link margin is MER minus the Es/N0 the MODCOD needs for quasi-error-free reception (EN 302 307 / EN 300 421, AWGN). Because MER includes every
+					impairment, this is the margin left before errors start. Tangential vs radial compares error along the circle (phase noise) with error toward the
+					centre (amplitude noise). At low SNR symbols snap to the wrong point and MER reads high, so below {{ minMer }} dB the clusters count as not resolved.
+				</p>
+			</template>
+		</section>
 	</div>
 </template>
 
@@ -260,8 +349,30 @@ function saveImage() {
 	min-height: 360px;
 	display: grid;
 	grid-template-columns: minmax(220px, 260px) minmax(0, 1fr) minmax(220px, 270px);
+	grid-template-rows: minmax(420px, 1fr) auto;
 	gap: 0.75rem;
+	overflow-y: auto;
 }
+.analysis { grid-column: 1 / -1; }
+.analysis h3 small { text-transform: none; letter-spacing: 0; font-weight: 400; margin-left: 0.5rem; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 0.5rem; }
+.tile { border: 2px solid #383838; padding: 0.4rem 0.6rem; background: rgba(255, 255, 255, 0.02); }
+.tile small { display: block; font-size: 0.7rem; color: var(--color-text-muted); text-transform: uppercase; letter-spacing: 0.4px; }
+.tile b { font-size: 1.2rem; color: var(--color-text-primary); font-variant-numeric: tabular-nums; font-weight: 600; }
+.tile span { font-size: 0.78rem; color: var(--color-text-muted); margin-left: 0.25rem; }
+.tile.ok b { color: #34d399; }
+.tile.warn b { color: #fbbf24; }
+.tile.bad b { color: #f87171; }
+.lower { display: flex; flex-wrap: wrap; gap: 1rem; margin-top: 0.7rem; align-items: flex-start; }
+.findings { list-style: none; margin: 0; padding: 0; flex: 1 1 360px; display: flex; flex-direction: column; gap: 0.3rem; font-size: 0.86rem; }
+.findings li.ok { color: #81c784; }
+.findings li.warn { color: #fbbf24; }
+.findings li.bad { color: #f87171; }
+.rings { border-collapse: collapse; font-size: 0.82rem; flex: 0 1 auto; }
+.rings th { text-align: left; color: var(--color-text-muted); font-weight: 600; font-size: 0.72rem; text-transform: uppercase; padding: 0.2rem 0.5rem; border-bottom: 1px solid #383838; }
+.rings td { padding: 0.2rem 0.5rem; color: var(--color-text-secondary); font-variant-numeric: tabular-nums; }
+.spark.mer { flex: 0 0 180px; margin-top: 0; }
+.check input { margin: 0; }
 @media (max-width: 1100px) {
 	.sa { grid-template-columns: 1fr; }
 	.plot-area { min-height: 360px; }

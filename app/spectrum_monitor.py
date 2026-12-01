@@ -54,6 +54,7 @@ import numpy as np
 import requests
 
 import analysis_core as ac
+import blindscan_core as bs
 import demod_core as dm
 import recording_core as rc
 import rftest_core as rt
@@ -168,6 +169,9 @@ class Monitor:
         prev_car = sc.read_json(ac.CARRIERS_STATE_PATH) or {}
         self.carrier_rt = {k: dict(v, next_at=0.0) for k, v in (prev_car.get('carriers') or {}).items()}
         self.pending_events = []
+        # blind scan (blindscan_core.py)
+        self.scan = None
+        self.scan_command_id = (sc.read_json(bs.COMMAND_PATH) or {}).get('id')
         self.health_at = 0.0
         self.health_error = None
         for rec_id in rc.finalize_orphans():
@@ -274,6 +278,7 @@ class Monitor:
         self.cfg = sc.load_config()
         self._poll_command()
         self._poll_rec_command()
+        self._poll_scan_command()
         self._flush_results()
         self._flush_events()
         self._refresh_caps()
@@ -349,6 +354,13 @@ class Monitor:
         if self.lab_key is not None:
             log('analyzer lab ended (request lapsed)')
             self.lab_key = None
+        if self.scan is not None and self.scan.status in ('finding', 'demodulating') \
+                and not (self.rec is not None and self.rec.fast):
+            if time.time() >= self.next_monitor_at:
+                delay = self._monitor_step()
+                self.next_monitor_at = time.time() + delay
+                return 0.0
+            return self._scan_step()
         carrier = self._carrier_due() if demod is None else None
         if carrier is not None:
             if time.time() >= self.next_monitor_at:
@@ -1110,6 +1122,80 @@ class Monitor:
             self._event({'type': 'carrier_ok', 'carrier': c['name']})
         self._write_carriers_state()
         return 0.0
+
+    # ----------------------------------------------------------- blind scan
+
+    def _poll_scan_command(self):
+        cmd = sc.read_json(bs.COMMAND_PATH)
+        if not isinstance(cmd, dict) or not cmd.get('id') or cmd['id'] == self.scan_command_id:
+            return
+        self.scan_command_id = cmd['id']
+        if cmd.get('action') == 'stop':
+            if self.scan is not None:
+                self.scan.stop()
+                log(f'blind scan {self.scan.id} stopped by {cmd.get("requested_by") or "?"}')
+                self._write_scan_state()
+            return
+        if cmd.get('action') != 'start':
+            return
+        caps = self.demod_caps or None
+        params, errors = bs.validate_params(cmd.get('params'), caps)
+        if self.demod_caps is False:
+            errors = ['This analyzer reports no demodulator (signal analyzer licence).']
+        if errors:
+            log(f'blind scan rejected: {"; ".join(errors)}')
+            try:
+                sc.write_json_atomic(bs.STATE_PATH, {'version': 1, 'id': cmd.get('scan_id'), 'status': 'error',
+                                                     'error': '; '.join(errors), 'carriers': [], 'traces': []})
+            except OSError:
+                pass
+            return
+        self.scan = bs.Scan(cmd.get('scan_id') or bs.new_id(), params, caps, cmd.get('requested_by') or '')
+        log(f'blind scan {self.scan.id}: {params["low_mhz"]:g}-{params["high_mhz"]:g} MHz, '
+            f'{len(self.scan.chunks)} span(s), {", ".join(params["standards"])}')
+        self._write_scan_state()
+
+    def _scan_step(self):
+        s = self.scan
+        action = s.next_action()
+        if action is None:
+            log(f'blind scan {s.id} {s.status}: {s.progress()["locked"]} of {len(s.carriers)} carriers locked')
+            self._write_scan_state()
+            return 0.0
+        client = self._client()
+        if action[0] == 'find':
+            lo, hi = action[1]
+            center, span = (lo + hi) / 2 * 1e6, (hi - lo) * 1e6
+            try:
+                resp = client.ace(bs.POINTS, s.p['averages'], center, span, ac.ace_options(s.p['peak_excursion_db']))
+                start, delta, power = client.sweep(bs.POINTS, s.p['averages'], center, span)
+            except sc.AnalyzerError as e:
+                log(f'blind scan: carrier search {lo:g}-{hi:g} MHz failed: {e}')
+                s.on_error(f'Carrier search {lo:g}-{hi:g} MHz failed: {e}')
+                self._write_scan_state()
+                return 1.0
+            s.on_find(action[1], ac.ace_result(resp), ac.trace_payload(start, delta, power, max_points=1000))
+        else:
+            _, idx, raw = action
+            settings, errors = dm.validate_settings(raw, self.demod_caps or None)
+            if errors:
+                s.on_error('; '.join(errors), during='demod')
+            else:
+                try:
+                    m, iq = dm.parse_analysis(client.demod(dm.to_api(settings)))
+                    s.on_demod(settings, m, iq)
+                except (sc.AnalyzerError, ValueError, KeyError, TypeError) as e:
+                    s.on_error(str(e), during='demod')
+        self._write_scan_state()
+        return 0.0
+
+    def _write_scan_state(self):
+        if self.scan is None:
+            return
+        try:
+            sc.write_json_atomic(bs.STATE_PATH, dict(self.scan.state(), updated_epoch=time.time()))
+        except OSError as e:
+            log(f'cannot write {bs.STATE_PATH}: {e}')
 
     def _write_carriers_state(self):
         out = {k: {kk: vv for kk, vv in v.items() if kk != 'next_at'} for k, v in self.carrier_rt.items()}

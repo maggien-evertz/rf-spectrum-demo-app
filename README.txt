@@ -56,6 +56,9 @@ Analyzer            Drag to select, scroll to zoom, double-click for a marker.
                     "Focus analyzer" sweeps a <= 200 MHz span in detail.
                     View > "Signal analyzer" shows a DVB-S/S2 constellation
                     and SNR (needs a satellite-type carrier on the input).
+                    Its "Constellation Analysis" measures MER, EVM, link
+                    margin, phase noise, I/Q errors and amplifier
+                    compression from the constellation.
 
 Equipment Test      Checks a transmitter against its assigned frequency,
                     power and limits; prints a pass/fail report. Pick a
@@ -65,6 +68,12 @@ Equipment Test      Checks a transmitter against its assigned frequency,
                     NEVER connect a transmitter straight to the analyzer:
                     it is damaged above +10 dBm. Use a power-rated
                     attenuator, or test over the air.
+
+Analysis >          Finds every carrier in a band (e.g. L-band 950-2150 MHz)
+Blind Scan          and demodulates each one: standard, symbol rate,
+                    modulation, SNR/MER. About 5 s per carrier try; locked
+                    carriers can go straight to the Signal analyzer or
+                    Carrier watch.
 
 Incidents           Every registered anomaly, with Acknowledge / Close.
                     "Clear all" gives a clean list before a demo.

@@ -12,6 +12,7 @@ const props = defineProps({
 	pointSize: { type: Number, default: 1.6 },
 	color: { type: String, default: '#21b1f3' },
 	showRms: { type: Boolean, default: true },
+	ideal: { type: Array, default: null },    // [[i, q]] ideal symbol positions in plot units
 })
 
 const wrap = ref(null)
@@ -106,6 +107,23 @@ function draw() {
 			ctx.setLineDash([])
 		}
 	}
+
+	if (props.ideal?.length) {
+		ctx.strokeStyle = '#ef4444'
+		ctx.lineWidth = 1.5
+		ctx.beginPath()
+		const a = 5
+		for (const [i, q] of props.ideal) {
+			const x = cx + i * px
+			const y = cy - q * px
+			ctx.moveTo(x - a, y)
+			ctx.lineTo(x + a, y)
+			ctx.moveTo(x, y - a)
+			ctx.lineTo(x, y + a)
+		}
+		ctx.stroke()
+		ctx.lineWidth = 1
+	}
 }
 
 function resize() {
@@ -121,7 +139,7 @@ function resize() {
 	draw()
 }
 
-watch(() => [props.batches, props.persistence, props.pointSize, props.color, props.showRms], draw)
+watch(() => [props.batches, props.persistence, props.pointSize, props.color, props.showRms, props.ideal], draw)
 
 onMounted(() => {
 	ro = new ResizeObserver(resize)

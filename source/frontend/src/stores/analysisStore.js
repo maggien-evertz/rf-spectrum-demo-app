@@ -55,7 +55,10 @@ export const useAnalysisStore = defineStore('analysis', () => {
 	const getCarriers = () => request('/api/analysis/carriers')
 	const saveCarriers = (carriers) => request('/api/analysis/carriers', { method: 'POST', body: { carriers } })
 	const getHealth = () => request('/api/analysis/health')
+	const getBlindScan = () => request('/api/analysis/blindscan')
+	const startBlindScan = (params) => request('/api/analysis/blindscan', { method: 'POST', body: { action: 'start', params } })
+	const stopBlindScan = () => request('/api/analysis/blindscan', { method: 'POST', body: { action: 'stop' } })
 	const getReport = (from, to) => request(`/api/report?${new URLSearchParams({ from, to })}`)
 
-	return { runJob, getLab, setLab, keepLab, stopLab, getOccupancy, getMasks, saveMasks, getCarriers, saveCarriers, getHealth, getReport }
+	return { runJob, getLab, setLab, keepLab, stopLab, getOccupancy, getMasks, saveMasks, getCarriers, saveCarriers, getHealth, getBlindScan, startBlindScan, stopBlindScan, getReport }
 })

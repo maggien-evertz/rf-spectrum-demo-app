@@ -10,6 +10,7 @@ import MasksPanel from '@/components/analysis/MasksPanel.vue'
 import OccupancyPanel from '@/components/analysis/OccupancyPanel.vue'
 import LabPanel from '@/components/analysis/LabPanel.vue'
 import HealthPanel from '@/components/analysis/HealthPanel.vue'
+import BlindScanPanel from '@/components/analysis/BlindScanPanel.vue'
 import '@/assets/styles/tools.css'
 
 const route = useRoute()
@@ -18,6 +19,7 @@ const router = useRouter()
 const TABS = [
 	{ id: 'measure', label: 'Measure', icon: 'ruler-horizontal', component: MeasurePanel },
 	{ id: 'carriers', label: 'Carriers', icon: 'satellite-dish', component: CarriersPanel },
+	{ id: 'blindscan', label: 'Blind Scan', icon: 'magnifying-glass-chart', component: BlindScanPanel },
 	{ id: 'masks', label: 'Limit Masks', icon: 'chart-line', component: MasksPanel },
 	{ id: 'occupancy', label: 'Occupancy', icon: 'table-cells', component: OccupancyPanel },
 	{ id: 'lab', label: 'Analyzer Lab', icon: 'flask', component: LabPanel },
@@ -55,7 +57,7 @@ const current = computed(() => TABS.find((t) => t.id === tab.value))
 				</button>
 			</nav>
 			<div class="body">
-				<KeepAlive :include="['MasksPanel', 'CarriersPanel']">
+				<KeepAlive :include="['MasksPanel', 'CarriersPanel', 'BlindScanPanel']">
 					<component :is="current.component" :key="current.id" v-bind="current.id === 'measure' ? { initial: measureInitial } : {}" @measure="toMeasure" />
 				</KeepAlive>
 			</div>
