@@ -8,6 +8,7 @@ const props = defineProps({
 	trace: { type: Object, default: null },
 	active: { type: Array, default: () => [] },
 	pending: { type: Array, default: () => [] },
+	showCfar: { type: Boolean, default: true },
 })
 
 // Steady power axis. Auto-scaling to every sweep made the whole trace jump
@@ -51,6 +52,7 @@ const COLORS = {
 	current: '#21b1f3',
 	baseline: '#9ca3af',
 	threshold: '#f59e0b',
+	cfar: '#c084fc',
 	active: '#ef4444',
 	pending: '#f59e0b',
 }
@@ -64,9 +66,10 @@ function toPoints(values) {
 const series = computed(() => {
 	const t = props.trace
 	if (!t) return []
-	const out = [{ name: 'Live sweep', data: toPoints(t.current) }]
-	if (t.baseline) out.push({ name: 'Baseline (median)', data: toPoints(t.baseline) })
-	if (t.threshold) out.push({ name: 'Alarm threshold', data: toPoints(t.threshold) })
+	const out = [{ name: 'Live Sweep', data: toPoints(t.current), color: COLORS.current, width: 1.25, dash: 0 }]
+	if (t.baseline) out.push({ name: 'Baseline (Median)', data: toPoints(t.baseline), color: COLORS.baseline, width: 1, dash: 0 })
+	if (t.threshold) out.push({ name: 'Alarm Threshold', data: toPoints(t.threshold), color: COLORS.threshold, width: 1, dash: 4 })
+	if (t.cfar && props.showCfar) out.push({ name: 'CFAR Threshold', data: toPoints(t.cfar), color: COLORS.cfar, width: 1, dash: 2 })
 	return out
 })
 
@@ -99,8 +102,8 @@ const options = computed(() => ({
 		toolbar: { show: false },
 		zoom: { enabled: false },
 	},
-	colors: [COLORS.current, COLORS.baseline, COLORS.threshold].slice(0, series.value.length),
-	stroke: { width: [1.25, 1, 1], curve: 'straight', dashArray: [0, 0, 4] },
+	colors: series.value.map((x) => x.color),
+	stroke: { width: series.value.map((x) => x.width), curve: 'straight', dashArray: series.value.map((x) => x.dash) },
 	markers: { size: 0 },
 	dataLabels: { enabled: false },
 	legend: {

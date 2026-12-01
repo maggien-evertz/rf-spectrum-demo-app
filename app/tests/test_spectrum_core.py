@@ -227,3 +227,42 @@ class DownsampleTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class ResetConfigTests(unittest.TestCase):
+    def test_reset_keeps_connection_only(self):
+        cfg = sc._deep_merge(sc.DEFAULT_CONFIG, {
+            'host': '10.0.0.9', 'username': 'Ops', 'password': 'pw', 'monitor_token': 'tok', 'server_url': 'http://127.0.0.1:8090',
+            'scan': {'points': 4001, 'averages': 9}, 'detection': {'margin_db': 20.0}, 'cfar': {'margin_db': 15.0},
+            'ignore_ranges_mhz': [[2400, 2483.5]], 'location': {'name': 'Site B'}, 'alert': {'priority': 'Low'}})
+        new = sc.reset_config(cfg)
+        for k in ('host', 'username', 'password', 'monitor_token', 'server_url'):
+            self.assertEqual(new[k], cfg[k])
+        self.assertEqual(new['scan'], sc.DEFAULT_CONFIG['scan'])
+        self.assertEqual(new['detection'], sc.DEFAULT_CONFIG['detection'])
+        self.assertEqual(new['cfar'], sc.DEFAULT_CONFIG['cfar'])
+        self.assertEqual(new['ignore_ranges_mhz'], [])
+        self.assertEqual(new['location'], sc.DEFAULT_CONFIG['location'])
+        self.assertEqual(new['alert']['priority'], 'High')
+        new['scan']['points'] = 1
+        self.assertEqual(sc.DEFAULT_CONFIG['scan']['points'], 8001)   # defaults not mutated
+
+
+class AttenuationTests(unittest.TestCase):
+    def test_config_update(self):
+        cfg = sc.load_config('does-not-exist.json')
+        self.assertEqual(cfg['scan']['attenuation_db'], 0)
+        new, errs = sc.apply_config_update(cfg, {'scan': {'attenuation_db': 'auto'}})
+        self.assertEqual((errs, new['scan']['attenuation_db']), ([], None))
+        new, errs = sc.apply_config_update(cfg, {'scan': {'attenuation_db': 10}})
+        self.assertEqual((errs, new['scan']['attenuation_db']), ([], 10))
+        _, errs = sc.apply_config_update(cfg, {'scan': {'attenuation_db': 50}})
+        self.assertTrue(errs)
+
+    def test_trace_body(self):
+        c = sc.SpectrumAnalyzerClient('192.0.2.1', 'a', 'b')
+        hw = c._trace_body(1001, 1)['desiredSettings']['hardware']
+        self.assertEqual((hw['autoAttenuation'], hw['attenuation']), (True, 0))
+        c.attenuation = 10
+        hw = c._trace_body(1001, 1)['desiredSettings']['hardware']
+        self.assertEqual((hw['autoAttenuation'], hw['attenuation']), (False, 10))

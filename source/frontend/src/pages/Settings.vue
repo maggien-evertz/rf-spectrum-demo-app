@@ -136,6 +136,46 @@ function builtin(key, group = 'test') {
 	return v == null ? 'off' : v
 }
 
+// ------------------------------------------------------- reset everything
+
+const resetKey = ref(0)       // remounts the RF Spectrum form so it re-reads the config
+const resetting = ref(false)
+const resetMsg = ref('')
+const resetErr = ref('')
+async function resetAll() {
+	const ok = window.confirm(
+		'Reset ALL settings to their defaults?\n\n'
+		+ '• RF Spectrum: sweep, detection, CFAR, ignored ranges, live view, incident severity and site name (shared)\n'
+		+ '• Equipment Test defaults (shared)\n'
+		+ '• Waterfall display, incident refresh and sound, clock and units (this browser)\n\n'
+		+ 'The analyzer connection (IP address, username, password) is kept. '
+		+ 'If the sweep points or averages change, the baseline is relearned (about 5 minutes).\n\n'
+		+ 'This cannot be undone.')
+	if (!ok) return
+	resetting.value = true
+	resetMsg.value = resetErr.value = ''
+	try {
+		const res = await fetch('/api/settings/reset', { method: 'POST', cache: 'no-store' })
+		let data = {}
+		try { data = await res.json() } catch { /* HTML error page */ }
+		if (!res.ok || !data.success) throw new Error(data.message || `HTTP ${res.status}`)
+		for (const g of ['waterfall', 'incidents', 'app']) prefsStore.reset(g)
+		await spec.fetchStatus()
+		live.value = null
+		inc.value = null
+		seedLive()
+		if (spec.config) inc.value = { priority: spec.config.alert.priority, site: spec.config.location.name }
+		testDoc.value = null
+		if (section.value === 'rftest') await loadTestDefaults()
+		resetKey.value += 1
+		resetMsg.value = 'All settings are back to their defaults.'
+	} catch (e) {
+		resetErr.value = `Reset failed: ${e.message}`
+	} finally {
+		resetting.value = false
+	}
+}
+
 // ------------------------------------------------------ shared: incidents
 
 const inc = ref(null)
@@ -163,6 +203,13 @@ async function saveIncidents() {
 				<button v-for="s in SECTIONS" :key="s.id" :class="{ on: section === s.id }" @click="go(s.id)">
 					<icon list="fas" :name="s.icon" /> <span>{{ s.label }}</span>
 				</button>
+				<div class="reset-all">
+					<button class="isr-btn sm danger" :disabled="resetting" title="Put every setting back to its default (the analyzer connection is kept)" @click="resetAll">
+						<icon list="fas" name="rotate-left" /> {{ resetting ? 'Resetting…' : 'Reset All to Defaults' }}
+					</button>
+					<p v-if="resetMsg" class="ok">{{ resetMsg }}</p>
+					<p v-if="resetErr" class="error">{{ resetErr }}</p>
+				</div>
 			</nav>
 
 			<div class="content">
@@ -175,7 +222,7 @@ async function saveIncidents() {
 					<div class="card">
 						<h2>RF Spectrum <span class="scope shared">shared</span></h2>
 						<p class="hint">Analyzer connection, sweep and detection. Saved on this PC's server for everyone using the app.</p>
-						<SpectrumSettings v-if="spec.config" inline />
+						<SpectrumSettings v-if="spec.config" :key="resetKey" inline />
 						<p v-else class="hint">Loading…</p>
 					</div>
 				</template>
@@ -383,6 +430,17 @@ async function saveIncidents() {
 	overflow: hidden;
 }
 
+.reset-all {
+	margin-top: 1.2rem;
+	padding-top: 0.8rem;
+	border-top: 1px solid #383838;
+	display: flex;
+	flex-direction: column;
+	gap: 0.4rem;
+}
+.reset-all p { margin: 0; font-size: 0.8rem; }
+.isr-btn.danger { background: rgba(255, 47, 32, 0.25); border-color: rgba(255, 47, 32, 0.6); justify-content: center; }
+.isr-btn.danger:hover:not(:disabled) { background: rgba(255, 47, 32, 0.4); }
 .sections {
 	display: flex;
 	flex-direction: column;

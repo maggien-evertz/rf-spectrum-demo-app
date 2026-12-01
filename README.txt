@@ -50,6 +50,9 @@ RF Spectrum         Live sweep of the whole band (1.5 MHz - 6.7 GHz).
                     New signals appear under Anomalies; one that stays
                     for about a minute is "Registered" and raises an
                     incident. Settings adjust sensitivity and ignored bands.
+                    "Signals - CFAR" lists every signal standing out from
+                    the noise around it on the latest sweep (no baseline
+                    needed); the purple dashed line is that threshold.
 
 Waterfall &         Signal history as a waterfall (colour = strength).
 Analyzer            Drag to select, scroll to zoom, double-click for a marker.

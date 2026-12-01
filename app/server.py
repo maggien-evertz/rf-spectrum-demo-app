@@ -221,6 +221,23 @@ def _network_view(net):
             'restart_required': bool(net.get('restartRequired'))}
 
 
+@app.post('/api/settings/reset')
+def settings_reset():
+    """Settings page "Reset All to Defaults": spectrum.json back to the defaults (keeping
+    the analyzer connection) and the equipment-test defaults back to built-in."""
+    with _lock:
+        try:
+            cfg = spectrum_core.reset_config(spectrum_core.load_config())
+            spectrum_core.save_config(cfg)
+            doc, errors = rftest_core.validate_user_defaults({})
+            if not errors:
+                spectrum_core.write_json_atomic(rftest_core.USER_DEFAULTS_PATH, doc)
+        except OSError as e:
+            return jsonify({'success': False, 'message': f'Failed to save: {e}'}), 500
+    logger.info(f'all settings reset to defaults by {_who()}')
+    return jsonify({'success': True, 'config': spectrum_core.public_config(cfg)})
+
+
 @app.post('/api/spectrum/history/clear')
 def spectrum_clear_history():
     """Empties the RF Spectrum page's event log (the monitor holds it in memory)."""

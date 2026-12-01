@@ -54,6 +54,7 @@ import numpy as np
 import requests
 
 import analysis_core as ac
+import cfar_core as cf
 import blindscan_core as bs
 import demod_core as dm
 import recording_core as rc
@@ -139,7 +140,12 @@ class Monitor:
         self.focus_key = None
         self.focus_error = None
         self.focus_sweep_ms = None
-        self.last_analysed_at = 0.0       # start time of the last sweep the learner/detector consumed
+        self.last_analysed_at = 0.0
+        # CFAR (cfar_core.py): signals in the last analysed sweep
+        self.cfar = None              # summary for the page
+        self.cfar_threshold = None    # downsampled threshold, for the chart
+        self.cfar_grid = None         # (start, delta, n) it belongs to
+        self.cfar_mask = None         # full-resolution hits, for confirm mode       # start time of the last sweep the learner/detector consumed
         # signal analyzer
         self.demod_caps = None            # dict once known; False if the unit has no demodulator
         self.caps_for = None              # client key the capabilities were read with
@@ -192,11 +198,17 @@ class Monitor:
                                                     verify_tls=c['verify_tls'],
                                                     reference_external=ext)
             self.client_key = key
+        att = self.cfg['scan'].get('attenuation_db')
+        self.client.attenuation = None if att is None else int(att)
         return self.client
 
     def _scan_settings(self):
+        # Part of the baseline's identity: a baseline learned at another
+        # attenuation (or with auto) has a different noise floor.
+        att = self.cfg['scan'].get('attenuation_db')
         return {'points': int(self.cfg['scan']['points']),
-                'averages': int(self.cfg['scan']['averages'])}
+                'averages': int(self.cfg['scan']['averages']),
+                'attenuation_db': 'auto' if att is None else int(att)}
 
     def _baseline_valid(self):
         b = self.baseline
@@ -414,7 +426,7 @@ class Monitor:
         if not analyse:
             settings['averages'] = min(settings['averages'], int(self.cfg['display']['averages']))
         try:
-            start, delta, power = client.sweep(**settings)
+            start, delta, power = client.sweep(settings['points'], settings['averages'])
         except sc.AnalyzerError as e:
             self.consecutive_errors += 1
             if str(e) != self.last_error:
@@ -456,6 +468,7 @@ class Monitor:
                               else 'monitoring' if self._baseline_confirmed() else 'connecting')
             return max(0.0, interval - (time.time() - t0))
         self.last_analysed_at = t0
+        self._cfar_step(start, delta, power)
 
         if self.learner is not None:
             if self.learner.add(start, delta, power):
@@ -491,6 +504,8 @@ class Monitor:
                 self._write_state('learning')
                 return float(self.cfg['scan']['interval_s'])
             self.detector.set_extra_ignore(self._test_ignore())
+            cs = cf.settings_of(self.cfg)
+            self.detector.require = self.cfar_mask if (cs['enabled'] and cs['confirm_anomalies']) else None
             events, _ = self.detector.evaluate(power, now)
             try:
                 self.occupancy.add(start, delta, power, self.detector.median,
@@ -522,6 +537,29 @@ class Monitor:
         log(f'event log cleared by {cmd.get("requested_by") or "?"}')
         self._write_state(self._last_status or 'connecting')
 
+    def _cfar_step(self, start, delta, power):
+        s = cf.settings_of(self.cfg)
+        if not s['enabled']:
+            self.cfar = self.cfar_threshold = self.cfar_grid = self.cfar_mask = None
+            return
+        det = self.detector
+        trusted = (det is not None and self.learner is None and self._baseline_confirmed()
+                   and det.matches_grid(start, delta, power.size))
+        try:
+            sigs, threshold, hits = cf.signals(power, start, delta, s,
+                                               ignore=det.ignore if trusted else None,
+                                               baseline_threshold=det.threshold if trusted else None)
+        except (ValueError, MemoryError) as e:
+            log(f'CFAR failed: {e}')
+            return
+        summ = cf.summary(sigs, threshold, hits)
+        self.cfar_threshold = summ.pop('threshold')
+        summ.update(method=s['method'], margin_db=s['margin_db'], baseline_compared=trusted,
+                    confirm_anomalies=s['confirm_anomalies'])
+        self.cfar = summ
+        self.cfar_grid = (start, delta, power.size)
+        self.cfar_mask = cf.widen(hits, int(s['merge_gap_bins']))
+
     def _smoothed(self, start, delta, power, now):
         """Sliding mean of the recent sweeps on this grid, for display."""
         key = (start, delta, power.size)
@@ -548,6 +586,8 @@ class Monitor:
                'bins': int(power.size), 'bin_mhz': round(delta / 1e6, 4),
                'at': datetime.fromtimestamp(at, timezone.utc).isoformat(),
                'current': np.round(cur, 1).tolist(), 'baseline': None, 'threshold': None}
+        if self.cfar_threshold is not None and self.cfar_grid == (start, delta, power.size):
+            out['cfar'] = self.cfar_threshold
         if (self.detector is not None and self._baseline_confirmed()
                 and self.detector.matches_grid(start, delta, power.size)):
             out['baseline'] = np.round(sc.downsample_max(self.detector.median)[0], 1).tolist()
@@ -576,6 +616,7 @@ class Monitor:
             'pending': [t for t in tracks if not t['confirmed']],
             'pending_alerts': len(self.pending_alerts),
             'equipment_test': self._test_summary(),
+            'cfar': self.cfar if status in ('learning', 'monitoring') else None,
             'focus': self._focus_summary(),
             'trace': self._display() if status in ('learning', 'monitoring') else None,
             'history': self.history,

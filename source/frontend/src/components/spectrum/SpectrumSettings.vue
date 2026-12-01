@@ -26,9 +26,10 @@ function seed() {
 		username: c.username,
 		password: '',
 		location: { ...c.location },
-		scan: { ...c.scan },
+		scan: { ...c.scan, attenuation_db: c.scan.attenuation_db === null ? 'auto' : (c.scan.attenuation_db ?? 0) },
 		baseline: { ...c.baseline },
 		detection: { ...c.detection, min_hit_ratio: Math.round(c.detection.min_hit_ratio * 100) },
+		cfar: { enabled: true, method: 'os', ref_bins: 64, guard_bins: 4, percentile: 25, margin_db: 10, merge_gap_bins: 1, confirm_anomalies: false, ...(c.cfar || {}) },
 		alert: { ...c.alert },
 		reference: { ...(c.reference || { external: false, accuracy_ppm: 2.6 }) },
 	}
@@ -147,9 +148,10 @@ async function save() {
 		enabled: d.enabled,
 		host: d.host,
 		username: d.username,
-		scan: d.scan,
+		scan: { ...d.scan, attenuation_db: d.scan.attenuation_db === 'auto' ? null : Number(d.scan.attenuation_db) },
 		baseline: d.baseline,
 		detection: { ...d.detection, min_hit_ratio: Number(d.detection.min_hit_ratio) / 100 },
+		cfar: d.cfar,
 		reference: d.reference,
 		ignore_ranges_mhz: ignore,
 	}
@@ -242,7 +244,19 @@ async function save() {
 					<label>Interval (s) <input v-model.number="draft.scan.interval_s" type="number" min="0.5" step="0.5" /></label>
 					<label>Baseline sweeps <input v-model.number="draft.baseline.sweeps" type="number" min="10" /></label>
 				</div>
-				<p class="hint">Changing points or averages relearns the baseline.</p>
+				<div class="row">
+					<label>Input Attenuation
+						<select v-model="draft.scan.attenuation_db">
+							<option value="auto">Auto (Floor Can Jump)</option>
+							<option v-for="v in [0, 5, 10, 15, 20, 25, 30, 35, 40, 45]" :key="v" :value="v">{{ v }} dB{{ v === 0 ? ' (Recommended)' : '' }}</option>
+						</select>
+					</label>
+				</div>
+				<p class="hint">
+					Changing points, averages or attenuation relearns the baseline. With Auto, the analyzer adds about 10 dB of
+					attenuation whenever a strong burst arrives, which lifts the whole trace for a second. A fixed value keeps the
+					noise floor steady; raise it only if a very strong nearby transmitter overloads the input.
+				</p>
 			</section>
 
 			<section>
@@ -274,6 +288,35 @@ async function save() {
 				<label>Ignored ranges (MHz, one per line)
 					<textarea v-model="ignoreText" rows="3" placeholder="2400-2483.5"></textarea>
 				</label>
+			</section>
+
+			<section>
+				<h3>CFAR Signal Detection <span class="hint">Threshold that follows the local noise floor</span></h3>
+				<label class="check"><input v-model="draft.cfar.enabled" type="checkbox" /> Detect Signals With CFAR</label>
+				<div class="row">
+					<label>Method
+						<select v-model="draft.cfar.method">
+							<option value="os">Ordered Statistic, Greatest-Of (Recommended)</option>
+							<option value="ca">Cell Averaging</option>
+						</select>
+					</label>
+					<label>Margin Above Local Noise (dB) <input v-model.number="draft.cfar.margin_db" type="number" min="1" max="60" step="0.5" /></label>
+				</div>
+				<div class="row">
+					<label>Reference Bins (Each Side) <input v-model.number="draft.cfar.ref_bins" type="number" min="2" max="1000" step="1" /></label>
+					<label>Guard Bins (Each Side) <input v-model.number="draft.cfar.guard_bins" type="number" min="0" max="200" step="1" /></label>
+				</div>
+				<div class="row">
+					<label>Noise Percentile <input v-model.number="draft.cfar.percentile" type="number" min="1" max="99" step="1" :disabled="draft.cfar.method !== 'os'" /></label>
+					<label>Merge Gaps Up To (Bins) <input v-model.number="draft.cfar.merge_gap_bins" type="number" min="0" max="50" step="1" /></label>
+				</div>
+				<label class="check"><input v-model="draft.cfar.confirm_anomalies" type="checkbox" /> Anomalies Must Also Pass CFAR (Fewer False Alarms)</label>
+				<p class="hint">
+					Each bin is compared with the noise in the bins around it (skipping the guard bins next to it), so the threshold
+					rises and falls with the local noise floor. A higher margin gives fewer, stronger detections. Ordered statistic
+					ignores strong neighbours and finds the middle of wide carriers; cell averaging is the textbook version for flat
+					noise. On a full-span sweep one bin is about 0.84 MHz, so 64 reference bins is about 54 MHz each side.
+				</p>
 			</section>
 
 			<section v-if="!inline">

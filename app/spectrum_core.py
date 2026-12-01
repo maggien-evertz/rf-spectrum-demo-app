@@ -96,7 +96,11 @@ DEFAULT_CONFIG = {
     # Spectrum alerts have no asset, but every alert consumer (map popup, search,
     # statistics) dereferences coordinates/pip_details -- so they are pinned here.
     'location': {'name': 'RF Spectrum Monitor', 'lat': None, 'lon': None},
-    'scan': {'points': 8001, 'averages': 5, 'interval_s': 2.0},
+    # attenuation_db: the analyzer's input attenuation for every sweep, or None
+    # for the unit's automatic attenuation. Auto steps ~10 dB when a strong burst
+    # arrives, which lifts the whole noise floor for a sweep or two (the live
+    # trace jumping up and down); a fixed value keeps the floor steady.
+    'scan': {'points': 8001, 'averages': 5, 'interval_s': 2.0, 'attenuation_db': 0},
     # Live view only (trace + full-span waterfall): averages for the extra
     # display-only sweeps, and how many recent sweeps each update averages.
     # Detection always uses scan.* sweeps, so these never change what alerts.
@@ -124,6 +128,9 @@ DEFAULT_CONFIG = {
         'dropout_grace_s': 15.0,
     },
     'ignore_ranges_mhz': [],
+    # CFAR signal detection on each analysed sweep (cfar_core.py).
+    'cfar': {'enabled': True, 'method': 'os', 'ref_bins': 64, 'guard_bins': 4, 'percentile': 25.0,
+             'margin_db': 10.0, 'merge_gap_bins': 1, 'confirm_anomalies': False},
     'alert': {'priority': 'High', 'assign_to': ''},
     'server_url': 'http://127.0.0.1:8081',
     'baseline_requested_at': None,
@@ -154,6 +161,7 @@ _NUMERIC_FIELDS = {
     ('reference', 'accuracy_ppm'): (float, 0.0001, 100.0),
 }
 _PRIORITIES = ('Low', 'Medium', 'High', 'Critical')
+ATTENUATION_MAX_DB = 45   # the unit clamps above this
 
 
 def utc_now_iso():
@@ -234,6 +242,19 @@ def save_config(cfg, path=CONFIG_PATH):
     write_json_atomic(path, cfg)
 
 
+# Kept by "reset all settings": without them the app would lose its analyzer.
+RESET_KEEPS = ('host', 'username', 'password', 'verify_tls', 'server_url', 'monitor_token', 'baseline_requested_at')
+
+
+def reset_config(cfg):
+    """The default config, keeping the analyzer connection and the server's own keys."""
+    new = copy.deepcopy(DEFAULT_CONFIG)
+    for key in RESET_KEEPS:
+        if key in cfg:
+            new[key] = copy.deepcopy(cfg[key])
+    return new
+
+
 def public_config(cfg):
     """What the browser may see: never the analyzer password or the monitor token."""
     out = copy.deepcopy(cfg)
@@ -280,6 +301,22 @@ def apply_config_update(cfg, update):
             continue
         new[section][key] = val
 
+    scan = update.get('scan')
+    if isinstance(scan, dict) and 'attenuation_db' in scan:
+        val = scan['attenuation_db']
+        if val in (None, '', 'auto'):
+            new['scan']['attenuation_db'] = None
+        else:
+            try:
+                val = int(val)
+            except (TypeError, ValueError):
+                errors.append('scan.attenuation_db must be a number or auto')
+            else:
+                if 0 <= val <= ATTENUATION_MAX_DB:
+                    new['scan']['attenuation_db'] = val
+                else:
+                    errors.append(f'scan.attenuation_db must be between 0 and {ATTENUATION_MAX_DB}')
+
     ref = update.get('reference')
     if isinstance(ref, dict) and 'external' in ref:
         new['reference']['external'] = bool(ref['external'])
@@ -314,6 +351,13 @@ def apply_config_update(cfg, update):
                 new['alert']['priority'] = pri
         if 'assign_to' in alert:
             new['alert']['assign_to'] = str(alert['assign_to'] or '').strip()
+
+    if 'cfar' in update:
+        import cfar_core   # imports this module; loaded lazily to avoid the cycle
+        block, errs = cfar_core.validate_settings(update['cfar'], new.get('cfar'))
+        errors.extend(errs)
+        if not errs:
+            new['cfar'] = block
 
     if 'ignore_ranges_mhz' in update:
         ranges, bad = [], False
@@ -353,6 +397,7 @@ class SpectrumAnalyzerClient:
         self.session.headers.update({'Content-Type': 'application/json',
                                      'Authorization': f'BasicSED {token}'})
         self.limits = None  # (center_hz, span_hz) once the unit has reported them
+        self.attenuation = None  # default input attenuation (dB) for every sweep; None = auto
         self.last_settings = None  # desiredSettings echoed by the last getTrace
 
     def _check(self, resp, what):
@@ -390,7 +435,7 @@ class SpectrumAnalyzerClient:
         return {
             'desiredSettings': {
                 'hardware': {
-                    'attenuation': 0, 'autoAttenuation': True,
+                    'attenuation': int(self.attenuation or 0), 'autoAttenuation': self.attenuation is None,
                     'centerFrequency': {'freq': center / 1e6, 'units': 'MHz'},
                     'crossPolMode': 'Off', 'crossPolPeakMarkerMode': 'Peak Lock', 'crossPolSwitchPort': 2,
                     'dataFormat': 'Log Domain', 'detectorMode': detector, 'fftLength': 0, 'fftOverlap': 0.5,
@@ -701,6 +746,7 @@ class AnomalyDetector:
         self.base_ignore = self._mask(ignore_ranges_mhz)
         self.ignore = self.base_ignore
         self.extra_ignore = []
+        self.require = None      # optional mask a hot bin must also be in (CFAR confirm)
         self.tracks = []
         self.recent_alerts = []  # (center_hz, half_width_hz, time) for the re-alert cooldown
         self._next_id = 1
@@ -732,6 +778,8 @@ class AnomalyDetector:
 
     def _clusters(self, power):
         hot = (power > self.threshold) & ~self.ignore
+        if self.require is not None and self.require.shape == hot.shape:
+            hot &= self.require
         idx = np.flatnonzero(hot)
         if idx.size == 0:
             return []

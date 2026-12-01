@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import DashboardContent from '@/components/dashboard/DashboardContent.vue'
 import Metric from '@/components/Metric.vue'
 import SpectrumChart from '@/components/spectrum/SpectrumChart.vue'
@@ -39,6 +39,18 @@ const STATUS = {
 const statusInfo = computed(() => STATUS[store.status] || STATUS.offline)
 
 const active = computed(() => s.value?.active || [])
+const cfar = computed(() => s.value?.cfar || null)
+const cfarSignals = computed(() => cfar.value?.signals || [])
+
+// Per-browser view choices: CFAR line on the chart, which list the lower panel shows.
+const VIEW_KEY = 'rfdemo.spectrum.view'
+const view = ref({ showCfar: true, list: 'anomalies' })
+try { Object.assign(view.value, JSON.parse(localStorage.getItem(VIEW_KEY) || '{}')) } catch { /* defaults */ }
+watch(view, (v) => { try { localStorage.setItem(VIEW_KEY, JSON.stringify(v)) } catch { /* not remembered */ } }, { deep: true })
+function bandLink(x) {
+	const pad = Math.max(1, (x.high_mhz - x.low_mhz) * 0.5)
+	return { path: '/waterfall', query: { lo: (x.low_mhz - pad).toFixed(3), hi: (x.high_mhz + pad).toFixed(3) } }
+}
 const pending = computed(() => s.value?.pending || [])
 const history = computed(() => [...(s.value?.history || [])].reverse().slice(0, 100))
 
@@ -200,6 +212,9 @@ async function relearn() {
 						<span v-else>Not learned</span>
 					</template>
 				</Metric>
+				<Metric title="Signals (CFAR)" iconList="fas" iconName="signal" :value="cfar ? cfar.count : '—'">
+					<template #subtitle>{{ cfar ? `${cfar.baseline_compared ? `${cfar.new} New · ` : ''}${cfar.occupied_pct}% of Span Occupied` : 'CFAR Off or No Sweep' }}</template>
+				</Metric>
 				<Metric title="Registered" iconList="fas" iconName="triangle-exclamation" :value="active.length">
 					<template #subtitle>Persistent anomalies</template>
 				</Metric>
@@ -221,13 +236,49 @@ async function relearn() {
 
 			<div class="panel chart-panel">
 				<div v-if="learningPct !== null" class="learning-bar" :style="{ width: learningPct + '%' }"></div>
-				<SpectrumChart :trace="s?.trace" :active="active" :pending="pending" />
+				<label v-if="s?.trace?.cfar" class="cfar-toggle" title="Detection threshold that follows the local noise floor">
+					<input v-model="view.showCfar" type="checkbox" /> CFAR Threshold
+				</label>
+				<SpectrumChart :trace="s?.trace" :active="active" :pending="pending" :show-cfar="view.showCfar" />
 			</div>
 
 			<div class="lower">
 				<div class="panel">
-					<h2>Anomalies</h2>
-					<div class="scroll">
+					<h2 class="tabs">
+						<button :class="{ on: view.list === 'anomalies' }" @click="view.list = 'anomalies'">Anomalies ({{ active.length + pending.length }})</button>
+						<button :class="{ on: view.list === 'cfar' }" @click="view.list = 'cfar'">Signals · CFAR ({{ cfarSignals.length }})</button>
+					</h2>
+					<div v-if="view.list === 'cfar'" class="scroll">
+						<table v-if="cfarSignals.length">
+							<thead>
+								<tr><th>Frequency</th><th>Width</th><th>Peak</th><th>SNR</th><th>Local Noise</th><th>Status</th></tr>
+							</thead>
+							<tbody>
+								<tr v-for="x in cfarSignals" :key="x.peak_mhz" :class="{ active: x.new }">
+									<td>
+										{{ x.peak_mhz.toFixed(3) }} MHz
+										<RouterLink :to="bandLink(x)" class="wf-link" title="View in waterfall"><icon list="fas" name="water" /></RouterLink>
+									</td>
+									<td>{{ x.width_mhz.toFixed(2) }} MHz</td>
+									<td>{{ x.peak_dbm }} dBm</td>
+									<td>{{ x.snr_db }} dB</td>
+									<td>{{ x.noise_dbm }} dBm</td>
+									<td>
+										<span v-if="x.new === true" class="tag bad" title="Above the baseline's alarm threshold">New</span>
+										<span v-else-if="x.new === false" class="tag known" title="Within what the baseline learned as normal">Normal</span>
+										<span v-else class="muted">—</span>
+									</td>
+								</tr>
+							</tbody>
+						</table>
+						<p v-else class="empty">{{ cfar ? `No signals ${cfar.margin_db} dB above the local noise.` : 'CFAR is off (Settings) or no sweep yet.' }}</p>
+						<p v-if="cfar" class="cfar-note">
+							{{ cfar.method === 'os' ? 'Ordered-statistic (greatest-of)' : 'Cell-averaging' }} CFAR, {{ cfar.margin_db }} dB above the local noise.
+							Found on the last sweep alone, no baseline needed.{{ cfar.baseline_compared ? ' New = above the baseline\'s alarm threshold.' : '' }}
+							{{ cfar.confirm_anomalies ? 'Anomalies must also pass CFAR.' : '' }}
+						</p>
+					</div>
+					<div v-else class="scroll">
 						<table v-if="active.length || pending.length">
 							<thead>
 								<tr>
@@ -377,6 +428,19 @@ async function relearn() {
 	transition: width 0.5s ease;
 }
 
+.cfar-toggle {
+	position: absolute; top: 0.45rem; right: 0.9rem; z-index: 2; display: inline-flex; align-items: center; gap: 0.35rem;
+	font-size: 0.8rem; color: #d8b4fe; cursor: pointer;
+}
+.chart-panel { position: relative; }
+h2.tabs { display: flex; gap: 0.3rem; padding-top: 0.35rem; padding-bottom: 0.35rem; }
+h2.tabs button {
+	background: none; border: 1px solid transparent; border-radius: 6px; padding: 2px 10px; cursor: pointer;
+	font: inherit; font-size: 0.85rem; letter-spacing: 0.5px; text-transform: uppercase; color: var(--color-text-muted);
+}
+h2.tabs button.on { background: #142431; color: #21b1f3; border-color: #21b1f328; }
+.tag.known { background: rgba(156, 163, 175, 0.15); color: #d1d5db; }
+.cfar-note { font-size: 0.78rem; color: var(--color-text-muted); margin: 0.5rem 0.25rem 0; }
 .lower {
 	flex: 2 1 0;
 	min-height: 200px;
