@@ -145,7 +145,10 @@ class Monitor:
         self.cfar = None              # summary for the page
         self.cfar_threshold = None    # downsampled threshold, for the chart
         self.cfar_grid = None         # (start, delta, n) it belongs to
-        self.cfar_mask = None         # full-resolution hits, for confirm mode       # start time of the last sweep the learner/detector consumed
+        self.cfar_mask = None         # full-resolution hits, for confirm mode
+        self.cfar_gen = 0             # bumped on every new CFAR threshold
+        self.detector_gen = 0         # bumped on every new anomaly detector
+        self.lines = {'base': {'rev': 0, 'key': None}, 'cfar': {'rev': 0, 'key': None}}       # start time of the last sweep the learner/detector consumed
         # signal analyzer
         self.demod_caps = None            # dict once known; False if the unit has no demodulator
         self.caps_for = None              # client key the capabilities were read with
@@ -247,6 +250,7 @@ class Monitor:
         self.detector = sc.AnomalyDetector(self.baseline, self.cfg['detection'],
                                            self.cfg.get('ignore_ranges_mhz'))
         self._detector_key = self._detection_key()
+        self.detector_gen += 1
 
     def _detection_key(self):
         return (repr(sorted(self.cfg['detection'].items())), repr(self.cfg.get('ignore_ranges_mhz')))
@@ -559,6 +563,7 @@ class Monitor:
         self.cfar = summ
         self.cfar_grid = (start, delta, power.size)
         self.cfar_mask = cf.widen(hits, int(s['merge_gap_bins']))
+        self.cfar_gen += 1
 
     def _smoothed(self, start, delta, power, now):
         """Sliding mean of the recent sweeps on this grid, for display."""
@@ -585,14 +590,39 @@ class Monitor:
                'stop_mhz': round((start + delta * (power.size - 1)) / 1e6, 4),
                'bins': int(power.size), 'bin_mhz': round(delta / 1e6, 4),
                'at': datetime.fromtimestamp(at, timezone.utc).isoformat(),
-               'current': np.round(cur, 1).tolist(), 'baseline': None, 'threshold': None}
-        if self.cfar_threshold is not None and self.cfar_grid == (start, delta, power.size):
-            out['cfar'] = self.cfar_threshold
-        if (self.detector is not None and self._baseline_confirmed()
-                and self.detector.matches_grid(start, delta, power.size)):
-            out['baseline'] = np.round(sc.downsample_max(self.detector.median)[0], 1).tolist()
-            out['threshold'] = np.round(sc.downsample_max(self.detector.threshold)[0], 1).tolist()
+               'current': np.round(cur, 1).tolist()}
+        out['lines'] = self._chart_lines(start, delta, power.size, (out['start_mhz'], out['step_mhz'], out['bins']))
         return out
+
+    def _chart_lines(self, start, delta, n, grid):
+        """Baseline / alarm threshold / CFAR threshold for the chart. They change
+        only on a relearn or a new CFAR result (every analysed sweep), not on
+        each display sweep, so they go to LINES_PATH when they change instead
+        of into every state write (they were ~3/4 of it, rewritten 3x a second)."""
+        det = self.detector
+        base_ok = det is not None and self._baseline_confirmed() and det.matches_grid(start, delta, n)
+        cfar_ok = self.cfar_threshold is not None and self.cfar_grid == (start, delta, n)
+        keys = {'base': (self.detector_gen, grid) if base_ok else None,
+                'cfar': (self.cfar_gen, grid) if cfar_ok else None}
+        changed = False
+        for part, key in keys.items():
+            if key != self.lines[part]['key']:
+                entry = {'rev': self.lines[part]['rev'] + 1, 'key': key, 'grid': list(grid)}
+                if part == 'base':
+                    entry['baseline'] = np.round(sc.downsample_max(det.median)[0], 1).tolist() if base_ok else None
+                    entry['threshold'] = np.round(sc.downsample_max(det.threshold)[0], 1).tolist() if base_ok else None
+                else:
+                    entry['cfar'] = self.cfar_threshold if cfar_ok else None
+                self.lines[part] = entry
+                changed = True
+        if changed:
+            doc = {part: {k: v for k, v in e.items() if k != 'key'} for part, e in self.lines.items()}
+            try:
+                sc.write_json_atomic(sc.LINES_PATH, doc)
+            except OSError as e:
+                log(f'cannot write {sc.LINES_PATH}: {e}')
+        return {'base_rev': self.lines['base']['rev'], 'cfar_rev': self.lines['cfar']['rev'],
+                'has_base': base_ok, 'has_cfar': cfar_ok}
 
     def _write_state(self, status):
         self._last_status = status

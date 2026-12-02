@@ -44,7 +44,6 @@ export function toCsv(rows) {
  *  mangles accented operator names. */
 export const CSV_BOM = '﻿';
 export const CSV_MIME = 'text/csv;charset=utf-8';
-export const GEOJSON_MIME = 'application/geo+json';
 
 /** Free text -> a filename fragment safe on every platform. */
 export function safeFilename(text) {

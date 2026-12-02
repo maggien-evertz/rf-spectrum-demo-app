@@ -57,6 +57,32 @@ describe('spectrumStore', () => {
 		expect(store.status).toBe('monitoring')
 	})
 
+	it('merges chart lines that arrive only when they change', async () => {
+		const urls = []
+		const trace = { start_mhz: 1.5, step_mhz: 4.5, bins: 8001, current: [-90, -91], lines: { base_rev: 3, cfar_rev: 7, has_base: true, has_cfar: true } }
+		let reply = {
+			...STATUS, state: { ...STATUS.state, updated_epoch: 1, trace },
+			lines: { base: { rev: 3, grid: [1.5, 4.5, 8001], baseline: [-95, -95], threshold: [-80, -80] }, cfar: { rev: 7, grid: [1.5, 4.5, 8001], cfar: [-85, -85] } },
+		}
+		vi.stubGlobal('fetch', vi.fn((url) => { urls.push(url); return jsonResponse(reply) }))
+		const store = useSpectrumStore()
+		await store.fetchStatus()
+		expect(store.state.trace.baseline).toEqual([-95, -95])
+		expect(store.state.trace.threshold).toEqual([-80, -80])
+		expect(store.state.trace.cfar).toEqual([-85, -85])
+		// next poll: new state, lines unchanged -> not resent, still merged
+		reply = { ...STATUS, state: { ...STATUS.state, updated_epoch: 2, trace: { ...trace, current: [-89, -90] } } }
+		await store.fetchStatus()
+		expect(urls[1]).toBe('/api/spectrum/status?since=1&base_rev=3&cfar_rev=7')
+		expect(store.state.trace.current).toEqual([-89, -90])
+		expect(store.state.trace.baseline).toEqual([-95, -95])
+		// relearning: the state says there is no baseline -> not shown even though a copy is held
+		reply = { ...STATUS, state: { ...STATUS.state, updated_epoch: 3, trace: { ...trace, lines: { ...trace.lines, has_base: false } } } }
+		await store.fetchStatus()
+		expect(store.state.trace.baseline).toBeNull()
+		expect(store.state.trace.cfar).toEqual([-85, -85])
+	})
+
 	it('reports offline when the monitor process is not running', async () => {
 		vi.stubGlobal('fetch', vi.fn(() => jsonResponse({ ...STATUS, monitor_online: false })))
 		const store = useSpectrumStore()

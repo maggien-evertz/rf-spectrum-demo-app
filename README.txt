@@ -53,6 +53,10 @@ RF Spectrum         Live sweep of the whole band (1.5 MHz - 6.7 GHz).
                     "Signals - CFAR" lists every signal standing out from
                     the noise around it on the latest sweep (no baseline
                     needed); the purple dashed line is that threshold.
+                    Drag across the chart, or use the magnifier buttons,
+                    to zoom in on a frequency range; Reset Zoom shows the
+                    full band again. The wave button opens the zoomed
+                    range in the Waterfall at full resolution.
 
 Waterfall &         Signal history as a waterfall (colour = strength).
 Analyzer            Drag to select, scroll to zoom, double-click for a marker.

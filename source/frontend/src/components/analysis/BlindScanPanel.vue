@@ -82,14 +82,29 @@ async function stop() {
 // -------------------------------------------------------------- results
 const carriers = computed(() => st.value.carriers || [])
 const prog = computed(() => st.value.progress || {})
+// Each poll (every 1.5 s while scanning) brings the whole carrier list again;
+// a locked carrier's symbols don't change once it is finished, so its analysis
+// (four constellation fits) is kept instead of redone every poll.
+const analysisCache = new Map()
+let cacheScan = null
 const analysed = computed(() => {
+	if (st.value.id !== cacheScan) {
+		analysisCache.clear()
+		cacheScan = st.value.id
+	}
 	const out = {}
 	for (const c of carriers.value) {
 		if (c.status !== 'locked' || !c.iq?.length) continue
-		const iq = Float32Array.from(c.iq)
-		const det = detectModulation(iq)
-		const a = det ? analyseConstellation(iq, idealConstellation(det.order)) : null
-		out[c.n] = { iq, det, a, best: a?.resolved ? bestModcod(a.mer_db) : null }
+		const key = `${c.n}:${c.tries?.length}:${c.iq.length}`
+		let hit = analysisCache.get(key)
+		if (!hit) {
+			const iq = Float32Array.from(c.iq)
+			const det = detectModulation(iq)
+			const a = det ? analyseConstellation(iq, idealConstellation(det.order)) : null
+			hit = { iq, det, a, best: a?.resolved ? bestModcod(a.mer_db) : null }
+			analysisCache.set(key, hit)
+		}
+		out[c.n] = hit
 	}
 	return out
 })

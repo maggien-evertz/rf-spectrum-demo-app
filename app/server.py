@@ -171,6 +171,15 @@ def spectrum_status():
         out['unchanged'] = True
     else:
         out['state'] = state
+    # Chart lines (spectrum_lines.json) only when the page's copy is out of date.
+    lines = _cached_json(spectrum_core.LINES_PATH) or {}
+    send = {}
+    for part, arg in (('base', 'base_rev'), ('cfar', 'cfar_rev')):
+        doc = lines.get(part)
+        if isinstance(doc, dict) and str(doc.get('rev')) != request.args.get(arg):
+            send[part] = doc
+    if send:
+        out['lines'] = send
     return jsonify(out)
 
 

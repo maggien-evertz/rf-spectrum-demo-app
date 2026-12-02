@@ -8,7 +8,10 @@ const BASE = '/api/spectrum'
 // cheap -- but it still follows the app-wide rule of scheduling the next poll
 // from the tail of the last one, never setInterval (see CLAUDE.md invariant 5).
 export const useSpectrumStore = defineStore('spectrum', () => {
-	const state = ref(null)
+	const rawState = ref(null)
+	// Chart lines (baseline, alarm threshold, CFAR) arrive only when they change;
+	// they are merged back into state.trace so pages read them as before.
+	const lines = ref({ base: null, cfar: null })
 	const config = ref(null)
 	const monitorOnline = ref(false)
 	const loading = ref(false)
@@ -20,6 +23,16 @@ export const useSpectrumStore = defineStore('spectrum', () => {
 	let polling = false
 	let generation = 0
 
+	const state = computed(() => {
+		const st = rawState.value
+		const t = st?.trace
+		if (!t) return st
+		const fits = (p) => p && p.grid?.[0] === t.start_mhz && p.grid?.[1] === t.step_mhz && p.grid?.[2] === t.bins
+		const b = t.lines?.has_base && fits(lines.value.base) ? lines.value.base : null
+		const c = t.lines?.has_cfar && fits(lines.value.cfar) ? lines.value.cfar : null
+		return { ...st, trace: { ...t, baseline: b?.baseline ?? null, threshold: b?.threshold ?? null, cfar: c?.cfar ?? null } }
+	})
+
 	const status = computed(() => {
 		if (!monitorOnline.value) return 'offline'
 		return state.value?.status || 'offline'
@@ -29,13 +42,18 @@ export const useSpectrumStore = defineStore('spectrum', () => {
 		try {
 			// `since`: the server leaves the ~70 KB state out when the monitor
 			// hasn't written a newer one -- most polls, at several per second.
-			const since = state.value?.updated_epoch
-			const qs = since != null ? `?since=${encodeURIComponent(since)}` : ''
+			const since = rawState.value?.updated_epoch
+			const q = new URLSearchParams()
+			if (since != null) q.set('since', since)
+			if (lines.value.base) q.set('base_rev', lines.value.base.rev)
+			if (lines.value.cfar) q.set('cfar_rev', lines.value.cfar.rev)
+			const qs = q.toString() ? `?${q}` : ''
 			const res = await fetch(`${BASE}/status${qs}`, { credentials: 'include', cache: 'no-store' })
 			if (!res.ok) throw new Error(`HTTP ${res.status}`)
 			const data = await res.json()
 			if (!data.success) throw new Error(data.message || 'Request failed')
-			if (!data.unchanged) state.value = data.state
+			if (data.lines) lines.value = { ...lines.value, ...data.lines }
+			if (!data.unchanged) rawState.value = data.state
 			config.value = data.config
 			monitorOnline.value = !!data.monitor_online
 			errored.value = false

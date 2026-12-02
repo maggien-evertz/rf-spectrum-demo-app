@@ -2,13 +2,67 @@
 // Full-span trace from spectrum_monitor.py. The monitor has already max-pooled
 // the 8000-odd bins down to ~1500 so a narrow carrier still shows at this zoom;
 // every series shares the same start/step, so x is rebuilt from those two.
-import { computed, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 
 const props = defineProps({
 	trace: { type: Object, default: null },
 	active: { type: Array, default: () => [] },
 	pending: { type: Array, default: () => [] },
 	showCfar: { type: Boolean, default: true },
+	// Frequency zoom { lo, hi } in MHz, or null for the full span. Held by the
+	// page (and remembered there) because the chart is redrawn several times a
+	// second and ApexCharts' own zoom would not survive that.
+	zoom: { type: Object, default: null },
+})
+const emit = defineEmits(['zoom'])
+
+// Narrowest zoom: the trace is pooled to ~1500 points across the band, so
+// below a few bins there is nothing more to see (the Waterfall has detail).
+const MIN_SPAN_BINS = 8
+const xRange = computed(() => {
+	const t = props.trace
+	if (!t) return null
+	const full = { lo: t.start_mhz, hi: t.stop_mhz }
+	const z = props.zoom
+	if (!z || !(z.hi > z.lo)) return full
+	const lo = Math.max(full.lo, z.lo)
+	const hi = Math.min(full.hi, z.hi)
+	return hi > lo ? { lo, hi } : full
+})
+
+function onZoomed(_ctx, { xaxis }) {
+	const t = props.trace
+	if (!t || xaxis?.min == null || xaxis?.max == null) return
+	const minSpan = MIN_SPAN_BINS * (t.step_mhz || 0.001)
+	let { min: lo, max: hi } = xaxis
+	if (hi - lo < minSpan) {
+		const c = (lo + hi) / 2
+		lo = c - minSpan / 2
+		hi = c + minSpan / 2
+	}
+	lo = Math.max(t.start_mhz, lo)
+	hi = Math.min(t.stop_mhz, hi)
+	const full = lo <= t.start_mhz && hi >= t.stop_mhz
+	ownZoom = full ? null : { lo, hi }
+	emit('zoom', ownZoom)
+}
+
+// A drag zoom is already shown by ApexCharts. Any other change (buttons,
+// Reset Zoom, restored from a previous visit) remounts the chart so its
+// internal zoom state cannot hold on to an old range.
+let ownZoom
+const chartKey = ref(0)
+const sameZoom = (a, b) => (a == null && b == null) || (a != null && b != null && a.lo === b.lo && a.hi === b.hi)
+watch(() => props.zoom && { lo: props.zoom.lo, hi: props.zoom.hi }, (z) => {
+	if (ownZoom === undefined || !sameZoom(z, ownZoom)) chartKey.value++
+	ownZoom = undefined
+})
+
+// Tick labels: whole MHz across the band, decimals once zoomed in.
+const tickDecimals = computed(() => {
+	const r = xRange.value
+	const span = r ? r.hi - r.lo : 1000
+	return span > 100 ? 0 : span > 10 ? 1 : span > 1 ? 2 : 3
 })
 
 // Steady power axis. Auto-scaling to every sweep made the whole trace jump
@@ -73,6 +127,27 @@ const series = computed(() => {
 	return out
 })
 
+// While the mouse button is held on the chart (drag-to-zoom), new sweeps are
+// held back: a redraw would wipe ApexCharts' selection box mid-drag. The
+// latest sweep is drawn as soon as the button is released.
+const dragging = ref(false)
+const shown = ref({ series: [], options: {} })
+function release() {
+	if (!dragging.value) return
+	// Deferred so the zoom ApexCharts reports on this same mouse-up has reached
+	// the page and come back as the `zoom` prop first; otherwise the held-back
+	// redraw would briefly snap the chart back to the old range.
+	setTimeout(() => {
+		dragging.value = false
+		shown.value = { series: series.value, options: options.value }
+	}, 0)
+}
+function onPointerDown(e) {
+	if (e.button === 0) dragging.value = true
+}
+onMounted(() => window.addEventListener('pointerup', release))
+onBeforeUnmount(() => window.removeEventListener('pointerup', release))
+
 function band(track, color, label) {
 	return {
 		x: track.low_mhz,
@@ -96,11 +171,15 @@ const options = computed(() => ({
 		background: 'transparent',
 		fontFamily: 'Barlow, Segoe UI, Helvetica Neue, Arial, Noto Sans, sans-serif',
 		parentHeightOffset: 0,
-		// Redrawn every couple of seconds with thousands of points: tweening that
-		// costs more than it shows, and zoom would be reset by each refresh anyway.
+		// Redrawn several times a second with thousands of points: tweening that
+		// costs more than it shows.
 		animations: { enabled: false },
-		toolbar: { show: false },
-		zoom: { enabled: false },
+		// Drag across the chart to zoom (frequency only; the power axis stays
+		// steady). The page's buttons replace the toolbar.
+		toolbar: { show: false, autoSelected: 'zoom' },
+		zoom: { enabled: true, type: 'x', autoScaleYaxis: false },
+		selection: { enabled: false },
+		events: { zoomed: onZoomed },
 	},
 	colors: series.value.map((x) => x.color),
 	stroke: { width: series.value.map((x) => x.width), curve: 'straight', dashArray: series.value.map((x) => x.dash) },
@@ -116,11 +195,11 @@ const options = computed(() => ({
 	grid: { borderColor: 'rgba(64, 64, 64, 0.6)', strokeDashArray: 4 },
 	xaxis: {
 		type: 'numeric',
-		min: props.trace?.start_mhz,
-		max: props.trace?.stop_mhz,
+		min: xRange.value?.lo,
+		max: xRange.value?.hi,
 		tickAmount: 12,
 		title: { text: 'Frequency (MHz)', style: { color: '#9ca3af', fontWeight: 500 } },
-		labels: { style: { colors: '#9ca3af', fontSize: '12px' }, formatter: (v) => Math.round(v) },
+		labels: { style: { colors: '#9ca3af', fontSize: '12px' }, formatter: (v) => Number(v).toFixed(tickDecimals.value) },
 		tooltip: { enabled: false },
 	},
 	yaxis: {
@@ -143,11 +222,15 @@ const options = computed(() => ({
 		],
 	},
 }))
+
+watch([series, options], ([s, o]) => {
+	if (!dragging.value) shown.value = { series: s, options: o }
+}, { immediate: true })
 </script>
 
 <template>
-	<div class="spectrum-chart">
-		<VueApexCharts v-if="series.length" type="line" height="100%" :options="options" :series="series" />
+	<div class="spectrum-chart" @pointerdown="onPointerDown">
+		<VueApexCharts v-if="shown.series.length" :key="chartKey" type="line" height="100%" :options="shown.options" :series="shown.series" />
 		<div v-else class="empty">
 			<icon list="fas" name="wave-square" size="2x" />
 			<p>Waiting for the first sweep from the analyzer…</p>

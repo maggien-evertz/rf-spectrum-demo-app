@@ -55,7 +55,6 @@ RESULTS_DIR = os.path.join(sc.SPECTRUM_DIR, 'rftest_results')
 
 # The path-traversal guard for both stores: these regexes, not secure_filename.
 RESULT_ID_RE = re.compile(r'^rft_[0-9a-f]{8}$')
-PROFILE_ID_RE = re.compile(r'^prf_[0-9a-f]{8}$')
 
 ANALYZER_MIN_MHZ = 5.0
 ANALYZER_MAX_MHZ = 6730.0

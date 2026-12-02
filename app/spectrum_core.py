@@ -40,6 +40,10 @@ STATE_PATH = os.path.join(SPECTRUM_DIR, 'spectrum_state.json')
 # so it says for certain whether a monitor is running -- unlike the age of the
 # state file, which still looks fresh for a while after a hard stop.
 MONITOR_LOCK_PATH = os.path.join(SPECTRUM_DIR, 'spectrum_monitor.lock')
+# The chart's slow-changing lines (baseline, alarm threshold, CFAR threshold),
+# written by the monitor only when they change; the state file's trace carries
+# their revisions and server.py sends them only to a page that lacks them.
+LINES_PATH = os.path.join(SPECTRUM_DIR, 'spectrum_lines.json')
 # Written by server.py to ask the monitor to empty its event log.
 HISTORY_CLEAR_PATH = os.path.join(SPECTRUM_DIR, 'history_clear.json')
 
@@ -93,9 +97,8 @@ DEFAULT_CONFIG = {
     # REF input; accuracy_ppm is what equipment tests quote as their frequency
     # uncertainty (2.6 ppm is the internal reference's spec).
     'reference': {'external': False, 'accuracy_ppm': 2.6},
-    # Spectrum alerts have no asset, but every alert consumer (map popup, search,
-    # statistics) dereferences coordinates/pip_details -- so they are pinned here.
-    'location': {'name': 'RF Spectrum Monitor', 'lat': None, 'lon': None},
+    # Site name shown on incidents.
+    'location': {'name': 'RF Spectrum Monitor'},
     # attenuation_db: the analyzer's input attenuation for every sweep, or None
     # for the unit's automatic attenuation. Auto steps ~10 dB when a strong burst
     # arrives, which lifts the whole noise floor for a sweep or two (the live
@@ -131,7 +134,7 @@ DEFAULT_CONFIG = {
     # CFAR signal detection on each analysed sweep (cfar_core.py).
     'cfar': {'enabled': True, 'method': 'os', 'ref_bins': 64, 'guard_bins': 4, 'percentile': 25.0,
              'margin_db': 10.0, 'merge_gap_bins': 1, 'confirm_anomalies': False},
-    'alert': {'priority': 'High', 'assign_to': ''},
+    'alert': {'priority': 'High'},
     'server_url': 'http://127.0.0.1:8081',
     'baseline_requested_at': None,
     'monitor_token': '',
@@ -325,21 +328,6 @@ def apply_config_update(cfg, update):
     if isinstance(loc, dict):
         if 'name' in loc:
             new['location']['name'] = str(loc['name'] or '').strip() or 'RF Spectrum Monitor'
-        for key, lim in (('lat', 90.0), ('lon', 180.0)):
-            if key not in loc:
-                continue
-            if loc[key] in (None, ''):
-                new['location'][key] = None
-                continue
-            try:
-                val = float(loc[key])
-            except (TypeError, ValueError):
-                errors.append(f'location.{key} must be a number')
-                continue
-            if not -lim <= val <= lim:
-                errors.append(f'location.{key} must be between -{lim} and {lim}')
-                continue
-            new['location'][key] = val
 
     alert = update.get('alert')
     if isinstance(alert, dict):
@@ -349,8 +337,6 @@ def apply_config_update(cfg, update):
                 errors.append(f'alert.priority must be one of {", ".join(_PRIORITIES)}')
             else:
                 new['alert']['priority'] = pri
-        if 'assign_to' in alert:
-            new['alert']['assign_to'] = str(alert['assign_to'] or '').strip()
 
     if 'cfar' in update:
         import cfar_core   # imports this module; loaded lazily to avoid the cycle
@@ -467,11 +453,6 @@ class SpectrumAnalyzerClient:
     def _hz(obj):
         mult = {'Hz': 1, 'kHz': 1e3, 'KHz': 1e3, 'MHz': 1e6, 'GHz': 1e9}
         return float(obj['freq']) * mult.get(obj.get('units', 'Hz'), 1)
-
-    def full_range_hz(self):
-        """(low, high) Hz the unit can tune, from its own reported limits once known."""
-        center, span = self.limits or (FALLBACK_CENTER_HZ, FALLBACK_SPAN_HZ)
-        return center - span / 2, center + span / 2
 
     def sweep(self, points, averages, center_hz=None, span_hz=None, detector='Normal', overrides=None):
         """One sweep -- full span unless ``center_hz``/``span_hz`` narrow it.

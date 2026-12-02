@@ -44,9 +44,34 @@ const cfarSignals = computed(() => cfar.value?.signals || [])
 
 // Per-browser view choices: CFAR line on the chart, which list the lower panel shows.
 const VIEW_KEY = 'rfdemo.spectrum.view'
-const view = ref({ showCfar: true, list: 'anomalies' })
+const view = ref({ showCfar: true, list: 'anomalies', zoom: null })
 try { Object.assign(view.value, JSON.parse(localStorage.getItem(VIEW_KEY) || '{}')) } catch { /* defaults */ }
 watch(view, (v) => { try { localStorage.setItem(VIEW_KEY, JSON.stringify(v)) } catch { /* not remembered */ } }, { deep: true })
+// Chart zoom (frequency span in MHz). Drag on the chart, or the buttons below.
+const fullSpan = computed(() => {
+	const t = s.value?.trace
+	return t ? { lo: t.start_mhz, hi: t.stop_mhz, step: t.step_mhz || 0.001 } : null
+})
+const zoomed = computed(() => !!view.value.zoom)
+function zoomBy(factor) {
+	const f = fullSpan.value
+	if (!f) return
+	const z = view.value.zoom || f
+	const span = Math.min(f.hi - f.lo, Math.max(8 * f.step, (z.hi - z.lo) * factor))
+	let lo = (z.lo + z.hi) / 2 - span / 2
+	lo = Math.min(Math.max(lo, f.lo), f.hi - span)
+	const hi = lo + span
+	view.value.zoom = lo <= f.lo && hi >= f.hi ? null : { lo, hi }
+}
+function resetZoom() {
+	view.value.zoom = null
+}
+const zoomLabel = computed(() => {
+	const z = view.value.zoom
+	if (!z) return ''
+	const d = z.hi - z.lo > 10 ? 1 : 3
+	return `${z.lo.toFixed(d)} – ${z.hi.toFixed(d)} MHz`
+})
 function bandLink(x) {
 	const pad = Math.max(1, (x.high_mhz - x.low_mhz) * 0.5)
 	return { path: '/waterfall', query: { lo: (x.low_mhz - pad).toFixed(3), hi: (x.high_mhz + pad).toFixed(3) } }
@@ -236,10 +261,25 @@ async function relearn() {
 
 			<div class="panel chart-panel">
 				<div v-if="learningPct !== null" class="learning-bar" :style="{ width: learningPct + '%' }"></div>
-				<label v-if="s?.trace?.cfar" class="cfar-toggle" title="Detection threshold that follows the local noise floor">
-					<input v-model="view.showCfar" type="checkbox" /> CFAR Threshold
-				</label>
-				<SpectrumChart :trace="s?.trace" :active="active" :pending="pending" :show-cfar="view.showCfar" />
+				<div class="chart-tools">
+					<span v-if="zoomed" class="zoom-label">{{ zoomLabel }}</span>
+					<RouterLink v-if="zoomed" class="zoom-btn" :to="{ path: '/waterfall', query: { lo: view.zoom.lo.toFixed(3), hi: view.zoom.hi.toFixed(3) } }" title="Open this range in the Waterfall at full resolution">
+						<icon list="fas" name="water" />
+					</RouterLink>
+					<button class="zoom-btn" :disabled="!fullSpan" title="Zoom In (or drag across the chart)" @click="zoomBy(0.5)">
+						<icon list="fas" name="magnifying-glass-plus" />
+					</button>
+					<button class="zoom-btn" :disabled="!zoomed" title="Zoom Out" @click="zoomBy(2)">
+						<icon list="fas" name="magnifying-glass-minus" />
+					</button>
+					<button class="zoom-btn reset" :disabled="!zoomed" title="Show the full band" @click="resetZoom">
+						<icon list="fas" name="expand" /> Reset Zoom
+					</button>
+					<label v-if="s?.trace?.cfar" class="cfar-toggle" title="Detection threshold that follows the local noise floor">
+						<input v-model="view.showCfar" type="checkbox" /> CFAR Threshold
+					</label>
+				</div>
+				<SpectrumChart :trace="s?.trace" :active="active" :pending="pending" :show-cfar="view.showCfar" :zoom="view.zoom" @zoom="(z) => (view.zoom = z)" />
 			</div>
 
 			<div class="lower">
@@ -428,10 +468,21 @@ async function relearn() {
 	transition: width 0.5s ease;
 }
 
+.chart-tools {
+	position: absolute; top: 0.4rem; right: 0.9rem; z-index: 2; display: flex; align-items: center; gap: 0.35rem;
+}
 .cfar-toggle {
-	position: absolute; top: 0.45rem; right: 0.9rem; z-index: 2; display: inline-flex; align-items: center; gap: 0.35rem;
+	display: inline-flex; align-items: center; gap: 0.35rem; margin-left: 0.5rem;
 	font-size: 0.8rem; color: #d8b4fe; cursor: pointer;
 }
+.zoom-label { font-size: 0.78rem; color: var(--color-text-muted); margin-right: 0.2rem; }
+.zoom-btn {
+	display: inline-flex; align-items: center; gap: 0.3rem; height: 24px; padding: 0 7px;
+	background: #1b1b1b; border: 1px solid #3a3a3a; border-radius: 4px; color: #d1d5db;
+	font: inherit; font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.4px; cursor: pointer; text-decoration: none;
+}
+.zoom-btn:hover:not(:disabled) { border-color: #21b1f3; color: #21b1f3; }
+.zoom-btn:disabled { opacity: 0.4; cursor: default; }
 .chart-panel { position: relative; }
 h2.tabs { display: flex; gap: 0.3rem; padding-top: 0.35rem; padding-bottom: 0.35rem; }
 h2.tabs button {

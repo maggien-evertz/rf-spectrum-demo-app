@@ -142,13 +142,6 @@ def validate_params(raw):
     return p, errors
 
 
-def estimate_bytes(params, sweep_s=0.25):
-    """Rough file size for the form: rows/s x row size x duration."""
-    interval = max(float(params.get('interval_s') or 0), sweep_s, MIN_INTERVAL_S)
-    rows = float(params['max_minutes']) * 60 / interval
-    return int(rows * row_bytes(params['points']))
-
-
 # ------------------------------------------------------------------ writing
 
 class Recorder:

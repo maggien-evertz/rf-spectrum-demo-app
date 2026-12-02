@@ -54,6 +54,11 @@ npm run build                            # writes ..\..\app\web
   lock (`spectrum_core.monitor_running()`) instead of the state file's age, so reopening START.bat right
   after closing its window starts the monitor again. The monitor is also put in a kill-on-close job object
   (`_end_with_this_process`), so it never outlives the server.
+- Chart lines: the baseline, alarm threshold and CFAR threshold are written to `data\spectrum_lines.json` (parts
+  `base` and `cfar`, each with a `rev` and its `grid`) only when they change; the state file's `trace.lines` carries
+  the revisions. `/api/spectrum/status?base_rev=&cfar_rev=` includes a part only when the page's copy is out of date,
+  and `spectrumStore` merges them back into `state.trace` (so `trace.baseline/threshold/cfar` read as before). This
+  cut the state file from ~93 KB to ~22 KB (it is rewritten ~3x a second). The waterfall tail file keeps 40 rows.
 - Input attenuation: `scan.attenuation_db` (default 0; `null` = the unit's auto attenuation) is set on the client
   (`SpectrumAnalyzerClient.attenuation`) and used by every sweep unless a tool's overrides set their own. Auto stepped
   ~10 dB whenever a strong burst arrived, lifting the whole trace for a second or two. It is part of the baseline's
@@ -95,6 +100,11 @@ npm run build                            # writes ..\..\app\web
   per series), `SpectrumMonitor.vue` has a "Signals (CFAR)" metric, a CFAR Threshold checkbox and an
   Anomalies / Signals · CFAR switch on the lower panel (saved in `rfdemo.spectrum.view`); `SpectrumSettings.vue`
   has a CFAR section.
+- RF Spectrum zoom: `SpectrumChart.vue` takes a `zoom` prop ({lo, hi} MHz or null) and emits `zoom` from
+  ApexCharts' drag zoom (x only, toolbar hidden). The page holds the zoom in `rfdemo.spectrum.view` so it
+  survives the ~4 redraws a second and later visits; Zoom In/Out halve or double the span around its centre
+  (min 8 bins), and any change not made by dragging remounts the chart (`chartKey`) so ApexCharts' own zoom
+  state is dropped.
 - Settings "Reset All to Defaults" (`Settings.vue`, with a confirm): `POST /api/settings/reset` writes
   `spectrum_core.reset_config()` (defaults, keeping `RESET_KEEPS`: analyzer host/login, server URL, monitor token)
   and the built-in equipment-test defaults; the page then resets the per-browser prefs groups.
