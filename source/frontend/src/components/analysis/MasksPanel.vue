@@ -1,7 +1,9 @@
 <script setup>
-// Limit masks: a limit line over a band, checked with its own peak-detector
-// sweep every interval_s; a breach that persists raises an incident with a
-// snapshot of the trace attached.
+// Masks tab of the Analysis Tools page: a limit line over a band, checked by
+// the monitor with its own peak-detector sweep every interval_s. A breach that
+// persists raises an incident with a trace snapshot. Masks can be learned from
+// a live sweep (mask_learn job). Uses analysisStore (get/save masks, runJob)
+// and prefsStore; polls the mask state. No props or events.
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import TracePlot from './TracePlot.vue'
 import { useAnalysisStore } from '@/stores/analysisStore'

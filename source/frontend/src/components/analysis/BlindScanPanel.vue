@@ -1,9 +1,11 @@
 <script setup>
-// Blind scan (app/blindscan_core.py): the unit's carrier extraction (ACE) over
-// the band in 200 MHz spans, then the demodulator on every carrier found, with
-// the symbol rate estimated from its width and refined from the unit's own
-// error estimate. Symbols kept per locked carrier are analysed here
-// (modulation, MER, highest DVB-S2 MODCOD the link supports).
+// Blind scan tab of the Analysis Tools page (server side: app/blindscan_core.py).
+// The unit's carrier extraction (ACE) runs over the band in 200 MHz spans, then
+// the demodulator runs on every carrier found. Symbol rate is estimated from
+// the carrier width and refined from the unit's error estimate. Symbols kept
+// per locked carrier are analysed here (modulation, MER, best DVB-S2 MODCOD).
+// Emits 'measure' {lo, hi}. Uses analysisStore (blind scan start/stop/poll,
+// carriers), demodStore and prefsStore. The form is saved in localStorage.
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import TracePlot from './TracePlot.vue'
@@ -82,9 +84,8 @@ async function stop() {
 // -------------------------------------------------------------- results
 const carriers = computed(() => st.value.carriers || [])
 const prog = computed(() => st.value.progress || {})
-// Each poll (every 1.5 s while scanning) brings the whole carrier list again;
-// a locked carrier's symbols don't change once it is finished, so its analysis
-// (four constellation fits) is kept instead of redone every poll.
+// Every poll (1.5 s while scanning) returns the whole carrier list. A finished
+// carrier's symbols do not change, so its analysis (four fits) is cached.
 const analysisCache = new Map()
 let cacheScan = null
 const analysed = computed(() => {

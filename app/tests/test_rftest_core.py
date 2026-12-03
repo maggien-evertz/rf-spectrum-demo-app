@@ -287,8 +287,8 @@ class HoppingTests(unittest.TestCase):
         # Exactly the bench settings: single-carrier mode on a hopper.
         t = run(rt.EquipmentTest('rft_00000010', self.user_settings(), now=0.0), self.bench(), limit=800)
         c = self.checks(t)
-        self.assertEqual(c['spurious']['status'], 'pass', c['spurious'])   # was -33 dBc at 869 MHz
-        self.assertEqual(c['h2']['status'], 'pass', c['h2'])                # was -19.5 dBc at 1866 MHz
+        self.assertEqual(c['spurious']['status'], 'pass', c['spurious'])   # -33 dBc at 869 MHz seen on the bench
+        self.assertEqual(c['h2']['status'], 'pass', c['h2'])                # -19.5 dBc at 1866 MHz seen on the bench
         self.assertEqual(c['frequency']['status'], 'fail')                  # a hopper isn't on 910 MHz...
         self.assertTrue(any('frequency-hopping' in n for n in t.result['notes']))  # ...and it says why
 
@@ -369,8 +369,8 @@ class HoppingTests(unittest.TestCase):
     def test_edges_and_harmonics_follow_the_hops_not_the_window(self):
         # The bench run: several hops per sweep (a real reader dwells ~0.4 s;
         # one sweep spans a few), no background capture, and the 20 MHz width
-        # (validation now refuses it; forced here to prove the analysis no
-        # longer leans on it). The measured edges must stay on the hops and a
+        # (validation refuses it; forced here to prove the analysis doesn't
+        # depend on it). The measured edges must stay on the hops and a
         # PCS phone just above 2x the band must not become the 2nd harmonic.
         rng = np.random.default_rng(11)
         base = self.bench()

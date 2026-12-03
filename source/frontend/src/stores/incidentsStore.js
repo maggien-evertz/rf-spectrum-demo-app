@@ -1,11 +1,13 @@
+// Registered RF anomalies (/api/incidents; stored by server.py in data\incidents.json).
+// Each poll is scheduled from the tail of the previous request (never setInterval)
+// so a slow link can't stack requests. Interval and alert sound come from prefsStore.
 import { ref, computed } from 'vue'
 import { defineStore } from 'pinia'
 import { usePrefsStore } from '@/stores/prefsStore'
 
 const BASE = '/api/incidents'
 
-/** A short two-tone alert, generated (no sound file to ship). Browsers only
- *  allow audio after the user has clicked somewhere on the page. */
+/** Short generated two-tone alert (no sound file). Browsers allow audio only after a user click. */
 let audioCtx = null
 export function playAlertSound() {
 	try {
@@ -30,10 +32,6 @@ export function playAlertSound() {
 	}
 }
 
-// Registered RF anomalies, kept by server.py in data\incidents.json. Polled
-// from the tail of the previous request (never setInterval), so a slow link
-// can't stack requests behind each other. The interval and the new-incident
-// sound are per-browser settings (prefsStore).
 export const useIncidentsStore = defineStore('incidents', () => {
 	const prefs = usePrefsStore()
 	const incidents = ref([])
@@ -62,8 +60,7 @@ export const useIncidentsStore = defineStore('incidents', () => {
 	async function fetchIncidents() {
 		try {
 			const data = await request(BASE)
-			// Only incidents that appear while the app is open beep, not the
-			// ones already there when it loads.
+			// Beep only for incidents that appear while the app is open.
 			const ids = new Set(data.incidents.map((i) => i.id))
 			if (knownIds && prefs.incidents.sound
 				&& data.incidents.some((i) => !knownIds.has(i.id) && i.status === 'active')) playAlertSound()

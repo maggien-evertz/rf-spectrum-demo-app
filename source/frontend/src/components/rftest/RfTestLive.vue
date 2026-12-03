@@ -1,6 +1,8 @@
 <script setup>
-// The running (or last) test: what the operator must do right now, the live
-// readings, and the spectrum the analyzer is seeing.
+// The running (or last) test: what the operator must do now, the live
+// readings and the spectrum the analyzer sees. Reads rfTestStore.test (polled
+// by the store; cancel goes through the store). Emits 'rerun' and
+// 'use-frequency' (MHz). Contains RfTestChart and RfTestResult.
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import RfTestChart from '@/components/rftest/RfTestChart.vue'
 import RfTestResult from '@/components/rftest/RfTestResult.vue'
@@ -21,13 +23,13 @@ const t = computed(() => store.test)
 const isLocate = computed(() => t.value?.mode === 'locate')
 const phases = computed(() => {
 	const list = isLocate.value ? LOCATE_PHASES : TEST_PHASES
-	// Harmonics only appear when the test plans any.
+	// The harmonics phase shows only when the test plans harmonics.
 	return list.filter((p) => p.key !== 'harmonics' || t.value?.harmonics_planned?.length)
 })
 const current = computed(() => phaseIndex(phases.value, t.value?.phase))
 const left = computed(() => secondsUntil(t.value?.phase_ends, now.value))
 
-// Countdown computed in the browser, so it ticks smoothly between polls.
+// The countdown is computed here (250 ms clock) so it ticks smoothly between polls.
 const prompt = computed(() => {
 	const p = t.value
 	if (!p) return ''

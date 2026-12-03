@@ -1,7 +1,9 @@
 <script setup>
-// Test setup form. Works on a local draft; every change is dry-run through the
-// server's own validator (debounced) so the safety errors and warnings shown
-// here are exactly the ones Start will enforce.
+// Test setup form (test, locate sweep, presets). Edits a local draft; every
+// change is dry-run (debounced 350 ms) through the server's validator, so the
+// errors and warnings shown are the ones Start enforces. Uses rfTestStore
+// (validate, start, preset save/delete). Emits 'started'. The page calls its
+// exposed load() with a locate result or a "test again" request.
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useRfTestStore } from '@/stores/rfTestStore'
 import {
@@ -24,8 +26,7 @@ const message = ref('')
 const messageTone = ref('bad')
 const busy = ref(false)
 
-// The form (preset, values, equipment, locate range) is remembered per browser,
-// so leaving the page or reloading comes back to the same setup.
+// The form (preset, values, equipment, locate range) is saved per browser.
 const SETUP_KEY = 'rfdemo.rftest.setup'
 function loadSaved() {
 	try {
@@ -61,8 +62,8 @@ watch([draft, equipment, locate, profileId, presetName], () => {
 	} catch { /* private window */ }
 }, { deep: true })
 
-// A remembered preset that has since been deleted (here or in another browser)
-// falls back to "None"; the remembered values stay in the form.
+// A saved preset deleted since (here or in another browser) falls back to
+// "None"; the saved values stay in the form.
 function dropStaleProfile() {
 	const list = store.profiles
 	if (profileId.value && list.length && !list.some((p) => p.id === profileId.value)) profileId.value = ''
@@ -88,9 +89,9 @@ const hasTarget = computed(() => {
 	return hopping.value ? p.band_low_mhz != null && p.band_high_mhz != null : p.frequency_mhz != null
 })
 
-// A carrier's channel bandwidth carried over into hopping mode is almost
-// always far too wide for ONE hop (a 20 MHz value failed a good RFID reader on
-// the bench), so switching to hopping starts from the 902-928 MHz RFID hop width.
+// A carrier's channel bandwidth is almost always far too wide for ONE hop (a
+// 20 MHz value failed a good RFID reader), so hopping starts from 500 kHz, the
+// 902-928 MHz RFID hop width.
 function onSignalType() {
 	if (hopping.value && !(draft.value.channel_bw_khz > 0 && draft.value.channel_bw_khz <= 2000)) {
 		draft.value.channel_bw_khz = 500
@@ -111,7 +112,7 @@ watch(params, (p) => {
 			const res = await store.validate(p)
 			if (mine === seq) check.value = res
 		} catch {
-			// validation is advisory; Start re-checks on the server
+			// Advisory only; Start re-checks on the server.
 		}
 	}, 350)
 }, { deep: true })

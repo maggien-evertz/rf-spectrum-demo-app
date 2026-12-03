@@ -1,9 +1,10 @@
 <script setup>
-// Wall display: a full-screen, hands-off view for a control-room screen.
-// Live full-span spectrum and/or waterfall, occupancy map, active incidents,
-// carrier and mask status, analyzer health: each panel can be switched on or
-// off from the "Show" menu.
-// No side menu; Esc or the small "exit" link goes back.
+// Wall display: full-screen, hands-off view for a control-room screen. Shows
+// live spectrum and/or waterfall, occupancy, incidents, carrier and mask status
+// and analyzer health; each panel toggles from the "Show" menu. Uses the
+// waterfall, spectrum, incidents, recordings and analysis stores (slow data
+// refreshes every 10 s). No side menu; Esc or the "exit" link goes back.
+// localStorage: rfdemo.wall.prefs (panels), rfdemo.wall.layout (bar sizes).
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { storeToRefs } from 'pinia'
@@ -34,8 +35,7 @@ const carrierState = ref({})
 const masks = ref([])
 const maskState = ref({})
 const health = ref(null)
-// View options (checkboxes) are remembered per browser, so a wall screen
-// comes back exactly as it was left.
+// View options (checkboxes), saved per browser so the screen restores as left.
 const PREFS_KEY = 'rfdemo.wall.prefs'
 const saved = (() => {
 	try { return JSON.parse(localStorage.getItem(PREFS_KEY) || '{}') || {} } catch { return {} }
@@ -77,15 +77,15 @@ async function loadSlow() {
 		health.value = h.health
 	} catch { /* keep the last values on screen */ }
 }
-// Fullscreen (browser API). Esc while fullscreen only leaves fullscreen
-// (the browser handles it); Esc otherwise goes back to the app.
+// Fullscreen API. Esc in fullscreen only leaves fullscreen (browser-handled);
+// otherwise Esc goes back to the app.
 const isFullscreen = ref(!!document.fullscreenElement)
 function onFsChange() { isFullscreen.value = !!document.fullscreenElement }
 async function toggleFullscreen() {
 	try {
 		if (document.fullscreenElement) await document.exitFullscreen()
 		else await document.documentElement.requestFullscreen()
-	} catch { /* refused (e.g. not started by a click): nothing to do */ }
+	} catch { /* Refused (not started by a click) */ }
 }
 function onKey(e) {
 	if (['INPUT', 'SELECT', 'TEXTAREA'].includes(e.target?.tagName)) return
@@ -132,9 +132,9 @@ const anomalies = computed(() => spec.state?.active || [])
 const timeText = computed(() => prefsStore.app.clock === '12h'
 	? now.value.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', second: '2-digit' })
 	: now.value.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }))
-// The learned baseline (and alarm threshold) from the monitor's state, mapped
-// onto the waterfall's columns: each column takes the highest baseline point
-// inside it, the same max-pooling the live columns get.
+// Learned baseline and alarm threshold from the monitor state, mapped onto the
+// waterfall columns; each column takes its highest baseline point (same
+// max-pooling as the live columns).
 const showBaseline = ref(pick('showBaseline', true))
 const showThreshold = ref(pick('showThreshold', false))
 function onRowGrid(values) {
@@ -163,18 +163,17 @@ const lines = computed(() => {
 	if (thresholdQ.value) out.push({ q: thresholdQ.value, color: 'rgba(245,158,11,0.85)', label: 'Alarm threshold', dash: true })
 	return out
 })
-// Anomalies: a red dot on each peak with a small "frequency +dB" tag, the
-// strongest first so they win any label collision. Nothing else drawn.
+// Anomalies: a red dot and "frequency +dB" tag on each peak, strongest first so
+// they win label collisions.
 const showAnomalies = ref(pick('showAnomalies', true))
 watch([show, showBaseline, showThreshold, showAnomalies], ([sh, b, t, a]) => {
 	try {
 		localStorage.setItem(PREFS_KEY, JSON.stringify({ show: sh, showBaseline: b, showThreshold: t, showAnomalies: a }))
 	} catch { /* private window / storage blocked: not remembered */ }
 })
-// Resizable layout: drag the bar between the spectrum and the right column
-// (column width) or between Incidents and the status panel (split height).
-// Stored as fractions so the layout scales to any screen; remembered per
-// browser; double-click a bar to reset it.
+// Resizable layout: drag the bar between the spectrum and right column (width)
+// or between Incidents and status (height). Stored as fractions so it scales to
+// any screen; double-click a bar to reset.
 const LAYOUT_KEY = 'rfdemo.wall.layout'
 const LAYOUT_DEFAULT = { side: 0.22, inc: 0.5, spec: 0.38, occ: 0.38 }
 const savedLayout = (() => {
@@ -183,8 +182,8 @@ const savedLayout = (() => {
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v))
 const sideFrac = ref(typeof savedLayout.side === 'number' ? clamp(savedLayout.side, 0.12, 0.6) : LAYOUT_DEFAULT.side)
 const incFrac = ref(typeof savedLayout.inc === 'number' ? clamp(savedLayout.inc, 0.1, 0.9) : LAYOUT_DEFAULT.inc)
-// Spectrum share of the live panel (when the waterfall shows too) and the
-// occupancy share of the left column (when it shares it with the live panel).
+// Spectrum share of the live panel (with waterfall) and occupancy share of the
+// left column (with the live panel).
 const specFrac = ref(typeof savedLayout.spec === 'number' ? clamp(savedLayout.spec, 0.15, 0.85) : LAYOUT_DEFAULT.spec)
 const occFrac = ref(typeof savedLayout.occ === 'number' ? clamp(savedLayout.occ, 0.15, 0.85) : LAYOUT_DEFAULT.occ)
 watch([sideFrac, incFrac, specFrac, occFrac], ([s, i, sp, o]) => {
@@ -390,7 +389,7 @@ section { background: #161616; border: 1px solid #2c2c2c; border-radius: 10px; p
 .splitter:hover::after, .splitter.on::after { background: var(--color-action, #22c55e); }
 .splitter.v:hover::after, .splitter.v.on::after { height: 100%; }
 .splitter.h:hover::after, .splitter.h.on::after { width: 100%; }
-/* Inside the live panel, over the spectrum/waterfall boundary. */
+/* Over the spectrum/waterfall boundary in the live panel. */
 .splitter.inner { position: absolute; left: 0; right: 0; height: 12px; transform: translateY(-50%); z-index: 3; }
 .splitter.inner::after { background: rgba(156, 163, 175, 0.55); }
 .tile-title { font-size: 1rem; font-weight: 700; color: #cbd5e1; text-transform: uppercase; letter-spacing: 0.6px; display: flex; align-items: center; gap: 0.6rem; margin-bottom: 0.5rem; }

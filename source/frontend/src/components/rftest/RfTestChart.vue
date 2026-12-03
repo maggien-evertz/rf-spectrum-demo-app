@@ -1,19 +1,21 @@
 <script setup>
-// Spectrum of one equipment test. Narrow spans read best as an offset from the
-// assigned frequency (kHz), so x is relative whenever `centerMhz` is given;
-// a locate sweep across hundreds of MHz stays in absolute MHz.
+// Spectrum of one equipment test, used by RfTestLive and RfTestResult. Narrow
+// spans read best as an offset (kHz) from the assigned frequency, so x is
+// relative whenever `centerMhz` is given; a locate sweep over hundreds of MHz
+// stays in absolute MHz. Props only (trace, series, centerMhz, tolerance,
+// channel bandwidth, measured frequency, hopper band); no events or stores.
 import { computed } from 'vue'
 
 const props = defineProps({
 	trace: { type: Object, default: null },
-	// [{ key, name, color, width?, dash? }] -- which arrays of `trace` to draw
+	// [{ key, name, color, width?, dash? }]: which arrays of `trace` to draw
 	series: { type: Array, required: true },
 	centerMhz: { type: Number, default: null },
 	toleranceHz: { type: Number, default: null },
 	channelBwKhz: { type: Number, default: null },
 	measuredMhz: { type: Number, default: null },
-	// A hopper's authorised band: shaded, with its edges marked, instead of
-	// one "assigned" line and a tolerance around it.
+	// A hopper's authorised band: shaded with marked edges, instead of an
+	// "assigned" line plus tolerance.
 	bandLowMhz: { type: Number, default: null },
 	bandHighMhz: { type: Number, default: null },
 	emptyText: { type: String, default: 'No sweep yet' },

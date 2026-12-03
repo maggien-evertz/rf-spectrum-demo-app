@@ -1,9 +1,11 @@
 <script setup>
-// Plays back one band recording as a moving trace + waterfall (the same
-// WaterfallView the live Waterfall page uses), with a timeline of the whole
-// recording to seek on. Rows are fetched in chunks around the playhead, so a
-// long recording never has to be downloaded whole. While the recording is
-// still running the player can follow it live.
+// Plays back one band recording on the Recordings page as a moving trace +
+// waterfall (the Waterfall page's WaterfallView) with a seekable timeline.
+// Rows are fetched in chunks around the playhead, so a long recording is never
+// downloaded whole; a running recording can be followed live.
+// Props: recording, startAt (seconds, from ?t=). Emits 'position' (seconds or
+// null) while paused. Uses recordingsStore (fetchTimes, fetchRows,
+// fetchOverview) and prefsStore. Playback speed is saved in localStorage.
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { storeToRefs } from 'pinia'
 import WaterfallView from '@/components/spectrum/WaterfallView.vue'
@@ -66,7 +68,7 @@ const index = computed(() => indexAtTime(times.value, playhead.value))
 const latest = computed(() => rows.value[rows.value.length - 1] || null)
 const held = computed(() => (wfp.value.showMaxHold ? maxHold(rows.value) : null))
 const pct = computed(() => (t1.value > t0.value ? ((playhead.value - t0.value) / (t1.value - t0.value)) * 100 : 0))
-// A pause in the recording (equipment test, analyzer error): the shown row is old.
+// Seconds since the shown row when the recording paused (equipment test, analyzer error).
 const gapS = computed(() => {
 	const i = index.value
 	return i >= 0 && playhead.value - times.value[i] > 3 ? playhead.value - times.value[i] : 0
@@ -76,8 +78,7 @@ const gapS = computed(() => {
 
 function chunkStale(c) {
 	const got = chunks.get(c)
-	// A chunk fetched while the recording was still writing it is short;
-	// fetch it again once rows past its end exist.
+	// A chunk fetched mid-write is short; refetch once later rows exist.
 	return !got || (got.length < CHUNK_ROWS && c * CHUNK_ROWS + got.length < times.value.length)
 }
 
@@ -134,7 +135,7 @@ async function loadOverview() {
 		const data = await store.fetchOverview(id.value, OVERVIEW_BINS)
 		if (myGen === gen) overview.value = data
 	} catch {
-		// the timeline just stays blank; playback doesn't depend on it
+		// The timeline stays blank; playback does not need it.
 	}
 }
 
@@ -216,7 +217,7 @@ function frame(ts) {
 		playing.value = false
 	}
 	playhead.value = next
-	// The waterfall image is rebuilt per new row; ~30 a second is plenty.
+	// The waterfall image is rebuilt per row; limit to ~30 per second.
 	if (ts - lastRefresh > 33 || !playing.value) {
 		lastRefresh = ts
 		refreshWindow()
@@ -298,14 +299,14 @@ function stripUp() {
 	seeking = false
 }
 
-// The page keeps ?t= in the address while paused, so the link opens here.
+// The page keeps ?t= in the address while paused so the link reopens here.
 watch([playing, playhead], () => {
 	if (!playing.value && times.value.length) emit('position', follow.value ? null : Math.round(playhead.value - t0.value))
 })
 
 const overviewCanvas = ref(null)
-// The overview covers [ov.t0, ov.t1]; while recording, the timeline has grown
-// past it, so it is drawn only over its share of the width.
+// The overview covers [ov.t0, ov.t1]. While recording the timeline outgrows it,
+// so it is drawn over its share of the width only.
 const overviewWidthPct = computed(() => {
 	const ov = overview.value
 	if (!ov || !(t1.value > t0.value)) return 100
@@ -379,7 +380,7 @@ function markerMax(m) {
 }
 
 // Trace compare, shared with the Waterfall page: freeze this moment as the
-// reference (then compare live there), or see the Waterfall's reference here.
+// reference, or show the Waterfall's reference here.
 const reference = ref(loadReference())
 const refQ = computed(() => (reference.value && latest.value && overlaps(reference.value, latest.value) ? resampleTo(reference.value, latest.value) : null))
 function setReference() {
@@ -521,8 +522,8 @@ select, input:not([type='checkbox']) {
 	font-size: 0.9rem;
 }
 input.db { width: 4.8rem; }
-/* The page's shared form styles make fields full width; the player's toolbar
-   controls stay compact. (Selectors outrank '.tools input:not(...):not(...)'.) */
+/* The shared form styles make fields full width; keep the toolbar controls
+   compact. These selectors outrank '.tools input:not(...):not(...)'. */
 .player .controls select:not([multiple]):not([size]) { width: auto; }
 .player .controls input.db:not([type='checkbox']):not([type='range']) { width: 4.8rem; }
 label.check { display: inline-flex; align-items: center; gap: 0.3rem; font-size: 0.85rem; color: var(--color-text-secondary); }

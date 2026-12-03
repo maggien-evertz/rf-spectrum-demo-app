@@ -1,7 +1,10 @@
 <script setup>
-// Full-span trace from spectrum_monitor.py. The monitor has already max-pooled
-// the 8000-odd bins down to ~1500 so a narrow carrier still shows at this zoom;
-// every series shares the same start/step, so x is rebuilt from those two.
+// ApexCharts line chart of the full-span trace on the RF Spectrum page (live
+// sweep, baseline, alarm and CFAR thresholds, active/pending alarm bands). The
+// monitor (spectrum_monitor.py) has max-pooled the 8000-odd bins to ~1500 so a
+// narrow carrier still shows; all series share one start/step, so x is rebuilt
+// from those. Props: trace, active, pending, showCfar, zoom. Emits 'zoom'
+// ({lo, hi} MHz or null). No stores or API calls.
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 
 const props = defineProps({
@@ -9,15 +12,15 @@ const props = defineProps({
 	active: { type: Array, default: () => [] },
 	pending: { type: Array, default: () => [] },
 	showCfar: { type: Boolean, default: true },
-	// Frequency zoom { lo, hi } in MHz, or null for the full span. Held by the
-	// page (and remembered there) because the chart is redrawn several times a
-	// second and ApexCharts' own zoom would not survive that.
+	// Frequency zoom { lo, hi } in MHz, or null for the full span. The page
+	// holds it (and saves it) because the chart redraws several times a second
+	// and ApexCharts' own zoom would not survive.
 	zoom: { type: Object, default: null },
 })
 const emit = defineEmits(['zoom'])
 
-// Narrowest zoom: the trace is pooled to ~1500 points across the band, so
-// below a few bins there is nothing more to see (the Waterfall has detail).
+// Narrowest zoom: the trace has only ~1500 points, so below a few bins there is
+// nothing more to see (the Waterfall has the detail).
 const MIN_SPAN_BINS = 8
 const xRange = computed(() => {
 	const t = props.trace
@@ -47,9 +50,9 @@ function onZoomed(_ctx, { xaxis }) {
 	emit('zoom', ownZoom)
 }
 
-// A drag zoom is already shown by ApexCharts. Any other change (buttons,
-// Reset Zoom, restored from a previous visit) remounts the chart so its
-// internal zoom state cannot hold on to an old range.
+// A drag zoom is already shown by ApexCharts. Any other change (buttons, Reset
+// Zoom, restored zoom) remounts the chart so its internal zoom cannot keep an
+// old range.
 let ownZoom
 const chartKey = ref(0)
 const sameZoom = (a, b) => (a == null && b == null) || (a != null && b != null && a.lo === b.lo && a.hi === b.hi)
@@ -65,10 +68,9 @@ const tickDecimals = computed(() => {
 	return span > 100 ? 0 : span > 10 ? 1 : span > 1 ? 2 : 3
 })
 
-// Steady power axis. Auto-scaling to every sweep made the whole trace jump
-// whenever the strongest signal crossed a 10 dB step (the noise floor itself
-// was steady). The range widens at once when the data needs it, and only
-// tightens again after the data has fitted a smaller range for a minute.
+// Steady power axis: auto-scaling per sweep made the trace jump whenever the
+// strongest signal crossed a 10 dB step. The range widens at once when needed
+// and tightens only after the data has fitted a smaller range for a minute.
 const SHRINK_AFTER_MS = 60000
 const yRange = ref(null)
 let shrinkSince = 0
@@ -76,8 +78,8 @@ watch(() => props.trace, (t) => {
 	if (!t?.current?.length) return
 	let lo = Infinity
 	let hi = -Infinity
-	// Live trace and baseline set the range; the alarm threshold can spike far
-	// higher at the bottom of the band (noisy below ~10 MHz) and is clipped.
+	// Live trace and baseline set the range. The alarm threshold can spike far
+	// higher below ~10 MHz (noisy), so it is clipped.
 	for (const arr of [t.current, t.baseline]) {
 		if (!arr) continue
 		for (const v of arr) {
@@ -127,16 +129,16 @@ const series = computed(() => {
 	return out
 })
 
-// While the mouse button is held on the chart (drag-to-zoom), new sweeps are
-// held back: a redraw would wipe ApexCharts' selection box mid-drag. The
-// latest sweep is drawn as soon as the button is released.
+// While the mouse button is held (drag-to-zoom), new sweeps are held back: a
+// redraw would wipe ApexCharts' selection box. The latest sweep is drawn on
+// release.
 const dragging = ref(false)
 const shown = ref({ series: [], options: {} })
 function release() {
 	if (!dragging.value) return
-	// Deferred so the zoom ApexCharts reports on this same mouse-up has reached
-	// the page and come back as the `zoom` prop first; otherwise the held-back
-	// redraw would briefly snap the chart back to the old range.
+	// Deferred so the zoom ApexCharts reports on this mouse-up reaches the page
+	// and returns as the `zoom` prop first; otherwise the held-back redraw
+	// would briefly snap back to the old range.
 	setTimeout(() => {
 		dragging.value = false
 		shown.value = { series: series.value, options: options.value }
@@ -171,11 +173,11 @@ const options = computed(() => ({
 		background: 'transparent',
 		fontFamily: 'Barlow, Segoe UI, Helvetica Neue, Arial, Noto Sans, sans-serif',
 		parentHeightOffset: 0,
-		// Redrawn several times a second with thousands of points: tweening that
-		// costs more than it shows.
+		// Redrawn several times a second with thousands of points; tweening costs
+		// more than it shows.
 		animations: { enabled: false },
-		// Drag across the chart to zoom (frequency only; the power axis stays
-		// steady). The page's buttons replace the toolbar.
+		// Drag to zoom (frequency only; the power axis stays steady). The page's
+		// buttons replace the toolbar.
 		toolbar: { show: false, autoSelected: 'zoom' },
 		zoom: { enabled: true, type: 'x', autoScaleYaxis: false },
 		selection: { enabled: false },

@@ -1,3 +1,4 @@
+// Tests for utils/waterfall.js (row decoding, colour, peaks, ticks) and the waterfall store.
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { setActivePinia, createPinia } from 'pinia'
 import {

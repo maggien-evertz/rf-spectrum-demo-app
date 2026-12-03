@@ -1,11 +1,8 @@
+// Per-browser preferences, edited on the Settings page and read by the pages.
+// Each group has its own localStorage key. Settings shared by every viewer
+// (analyzer, detection, smoothing, test defaults) live on the server instead.
 import { ref, watch } from 'vue'
 import { defineStore } from 'pinia'
-
-// Per-browser preferences, edited on the Settings page and read by the pages.
-// Each group keeps its own localStorage key (the waterfall's predates this
-// store, so existing choices carry over). Settings that must be the same for
-// every viewer (analyzer, detection, smoothing, test defaults) live on the
-// server instead.
 
 export const WATERFALL_DEFAULTS = {
 	palette: 'turbo', dbMin: -110, dbMax: -30, showMaxHold: true, showBandPlan: true,

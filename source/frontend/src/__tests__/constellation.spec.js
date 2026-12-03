@@ -1,3 +1,4 @@
+// Tests for utils/constellation.js and the demod store's polling.
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { setActivePinia, createPinia } from 'pinia'
 import {
@@ -115,7 +116,7 @@ describe('demodStore', () => {
 		await vi.advanceTimersByTimeAsync(1000)
 		expect(store.batches.map((b) => b.seq)).toEqual([1, 2])
 
-		// A result computed for other settings (left over from before a change) is not shown.
+		// A result for other settings is not shown.
 		seq = 3
 		resultSettings = { ...SETTINGS, frequency_mhz: 999 }
 		await vi.advanceTimersByTimeAsync(1000)

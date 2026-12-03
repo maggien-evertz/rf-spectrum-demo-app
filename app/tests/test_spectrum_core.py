@@ -1,4 +1,5 @@
 """Detector and config tests for spectrum_core. Run: python -m unittest discover tests"""
+import copy
 import os
 import sys
 import unittest
@@ -108,8 +109,8 @@ class DetectorTests(unittest.TestCase):
         self.assertLess(ev[0][0] - 1000.0, 15 * INTERVAL + DETECTION['min_duration_s'] + 10 * INTERVAL)
 
     def test_hopper_registers_much_later_under_bin_to_bin_matching(self):
-        # The old behaviour, for contrast: hops start fresh tracks, so progress
-        # keeps restarting until one track happens to have grown across the band.
+        # Without band tracking, each hop starts a fresh track, so progress
+        # restarts until one track happens to grow across the band.
         def first_confirm(det):
             self.rng = np.random.default_rng(11)
             ev = self.run_hopper(det, 200)
@@ -250,7 +251,7 @@ class ResetConfigTests(unittest.TestCase):
 
 class AttenuationTests(unittest.TestCase):
     def test_config_update(self):
-        cfg = sc.load_config('does-not-exist.json')
+        cfg = copy.deepcopy(sc.DEFAULT_CONFIG)
         self.assertEqual(cfg['scan']['attenuation_db'], 0)
         new, errs = sc.apply_config_update(cfg, {'scan': {'attenuation_db': 'auto'}})
         self.assertEqual((errs, new['scan']['attenuation_db']), ([], None))

@@ -61,8 +61,8 @@ export function formatBytes(b) {
 
 /**
  * Sweeps per second and file size for the start form. "As fast as possible"
- * is taken as ~4 sweeps/s (a narrow sweep plus the monitoring sweep every
- * couple of seconds); the live view shows the real figures once it runs.
+ * is assumed ~4 sweeps/s (a narrow sweep plus a monitoring sweep every couple
+ * of seconds); the live view shows real figures.
  */
 export function estimate({ points, intervalS, maxMinutes, fastRate = 4 }) {
 	const rate = intervalS > 0 ? Math.min(fastRate, 1 / intervalS) : fastRate

@@ -1,18 +1,18 @@
 """Spectrum waterfall for the 7881SA -- shared core.
 
-Two streams, both written by ``spectrum_monitor.py`` (the analyzer's only
-driver) and served incrementally by ``server.py``:
+Two streams, written by ``spectrum_monitor.py`` (the analyzer's only driver)
+and served incrementally by ``server.py``:
 
   full   one row per monitoring sweep (5-6730 MHz, max-pooled to ~1000
-         columns). Free -- those sweeps happen anyway -- so it is always on.
-  focus  a span an operator picks (e.g. 900-930 MHz), swept at high
-         resolution ~5x a second, only while someone is watching: the page
-         renews a request file (``FOCUS_TTL_S``) and the monitor stops
-         sweeping it once the request lapses. An equipment test pre-empts it.
+         columns). Costs nothing extra, so always on.
+  focus  an operator-picked span (e.g. 900-930 MHz) swept at high resolution
+         ~5x a second, only while someone watches: the page renews a request
+         file (``FOCUS_TTL_S``) and the monitor stops once it lapses. An
+         equipment test pre-empts it.
 
 Rows are quantized to one byte per point (``QUANT_STEP_DB`` steps above
-``QUANT_OFFSET_DBM``) and base64'd, so a 480-row buffer is ~650 KB on disk and
-each poll only carries the rows it hasn't seen (``rows_since``).
+``QUANT_OFFSET_DBM``) and base64'd (a 480-row buffer is ~650 KB). Each poll
+carries only unseen rows (``rows_since``).
 """
 import base64
 import math
@@ -24,9 +24,8 @@ import numpy as np
 import spectrum_core as sc
 
 FULL_PATH = os.path.join(sc.SPECTRUM_DIR, 'spectrum_waterfall_full.json')
-# The newest full-span rows, rewritten every sweep; FULL_PATH (the whole
-# history, ~1-2 MB) is only rewritten every FULL_SAVE_INTERVAL_S. Readers merge
-# the two (merge_tail) so new rows still show up within one sweep.
+# Newest full-span rows, rewritten every sweep; FULL_PATH (whole history,
+# ~1-2 MB) only every FULL_SAVE_INTERVAL_S. Readers merge the two (merge_tail).
 FULL_TAIL_PATH = os.path.join(sc.SPECTRUM_DIR, 'spectrum_waterfall_full_tail.json')
 FOCUS_PATH = os.path.join(sc.SPECTRUM_DIR, 'spectrum_waterfall_focus.json')
 FOCUS_REQUEST_PATH = os.path.join(sc.SPECTRUM_DIR, 'spectrum_focus.json')
@@ -35,11 +34,10 @@ QUANT_OFFSET_DBM = -170.0
 QUANT_STEP_DB = 0.75            # 255 steps -> -170 .. +21.25 dBm
 
 FULL_COLS = 1000
-# A full-span sweep takes ~0.52 s on the unit at 8001 x 5 and ~0.26 s for the
-# 1-average display-only sweeps. While nothing else needs the analyzer the
-# monitor sweeps back to back (at most one per FULL_MIN_INTERVAL_S) so the
-# waterfall and trace move live; anomaly detection still only consumes one
-# sweep per scan.interval_s, so its timing semantics don't change.
+# A full-span sweep takes ~0.52 s on the unit at 8001 x 5, ~0.26 s for
+# 1-average display-only sweeps. When the analyzer is otherwise idle the monitor
+# sweeps back to back (at most one per FULL_MIN_INTERVAL_S) so the display moves
+# live; anomaly detection still consumes one sweep per scan.interval_s.
 FULL_MIN_INTERVAL_S = 0.25
 FULL_ROWS = 1440                # ~6 min at ~4 rows/s
 FULL_SAVE_INTERVAL_S = 5.0      # whole-history rewrite; the tail file covers the gap
@@ -47,10 +45,10 @@ FULL_TAIL_ROWS = 40             # 2x the rows in FULL_SAVE_INTERVAL_S at the fas
 FOCUS_ROWS = 600                # ~2 min at ~5 rows/s
 FOCUS_POINTS = 1001
 FOCUS_AVERAGES = 3
-# A 1001-point focus sweep takes ~0.05 s, so the gap between them is what sets
-# the rate. Kept above zero so the focus file (rewritten whole) stays sane.
+# A 1001-point focus sweep takes ~0.05 s, so this gap sets the rate. Kept above
+# zero so the focus file (rewritten whole) stays manageable.
 FOCUS_INTERVAL_S = 0.15
-FOCUS_SAVE_INTERVAL_S = 0.4     # the focus file is rewritten at most ~2.5x a second
+FOCUS_SAVE_INTERVAL_S = 0.4     # focus file rewritten at most ~2.5x/s
 FOCUS_TTL_S = 30.0
 FOCUS_MIN_SPAN_MHZ = 0.01
 FOCUS_MAX_SPAN_MHZ = 200.0      # one hardware measurement span (spec: up to 220 MHz)

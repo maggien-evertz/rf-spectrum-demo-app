@@ -1,4 +1,7 @@
 <script setup>
+// Incidents: list of detected unauthorized signals with severity, acknowledge and
+// close actions. Data and actions come from incidentsStore (/api); prefsStore
+// holds display preferences. The open/all/closed filter is saved in localStorage.
 import { computed, ref, watch } from 'vue'
 import DashboardContent from '@/components/dashboard/DashboardContent.vue'
 import Metric from '@/components/Metric.vue'
@@ -9,8 +12,7 @@ import { identifySignal } from '@/utils/identify'
 
 const store = useIncidentsStore()
 const prefs = usePrefsStore()
-// open | all | closed -- remembered per browser, so the page reopens on the
-// tab the user was last on.
+// Filter: open | all | closed. Saved per browser.
 const FILTER_KEY = 'rfdemo.incidents.filter'
 const FILTERS = ['open', 'closed', 'all']
 function loadFilter() {
@@ -62,7 +64,7 @@ function guessFor(i) {
 	return identifySignal({ centerMhz: t.kind === 'mask' && i.source?.worst_mhz ? i.source.worst_mhz : t.center_mhz, bwMhz: bw, hopping: !!t.hopping })[0] || null
 }
 
-// Opens the Recordings form filled in with the incident's band (plus margin).
+// Opens the Recordings form prefilled with the incident's band plus margin.
 function recordLink(i) {
 	const t = i.track || {}
 	if (t.low_mhz == null || t.high_mhz == null) return null

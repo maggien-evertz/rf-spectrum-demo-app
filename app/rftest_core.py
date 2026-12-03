@@ -1,22 +1,21 @@
 """RF equipment test for the Evertz 7881SA -- shared core.
 
-Checks that a transmitter under test (a radio, a beacon, a video link) is
-emitting where and how it should: the operator sets the expected frequency and
-limits, keys the transmitter, and the analyzer measures it.
+Checks that a transmitter under test (radio, beacon, video link) emits where
+and how it should: the operator sets the expected frequency and limits, keys
+the transmitter, and the analyzer measures it.
 
-Imported by ``spectrum_monitor.py`` (which owns the analyzer and runs the test
-sweeps between its own monitoring sweeps) and by ``server.py`` (validation,
-presets, results storage). No Flask in here; ``tests/test_rftest_core.py``
-drives the state machines with synthetic sweeps.
+Imported by ``spectrum_monitor.py`` (owns the analyzer; runs test sweeps
+between its monitoring sweeps) and ``server.py`` (validation, presets, results
+storage). No Flask here; ``tests/test_rftest_core.py`` drives the state
+machines with synthetic sweeps.
 
 A test runs in phases:
 
-  background  transmitter OFF -- a few sweeps of every span the test will use,
-              kept as a per-bin max-hold. Ambient signals and the analyzer's own
-              internal spurs (there is one near 1000.0007 MHz on the bench unit)
-              then sit under the detection threshold instead of reading as the
-              transmitter.
-  waiting     the operator keys up; the test starts the moment a carrier rises
+  background  transmitter OFF: a few sweeps of every span the test uses, kept
+              as a per-bin max-hold. Ambient signals and the analyzer's own
+              spurs (one near 1000.0007 MHz on the bench unit) then sit under
+              the detection threshold instead of reading as the transmitter.
+  waiting     the operator keys up; the test starts when a carrier rises
               ``DETECT_OVER_BG_DB`` above the background anywhere in the span.
   measuring   ``duration_s`` of sweeps: frequency, power, occupied bandwidth,
               in-span spurious, and whether the carrier stayed up.
@@ -230,10 +229,10 @@ def validate_test_params(raw):
             # The centre is only the sweep centre for a hopper, never a target.
             params['frequency_mhz'] = round((lo_b + hi_b) / 2, 6)
             # An error, not a warning: the hop width sizes the measurement window,
-            # the guard either side of the band and the harmonic search. Set to
-            # 20 MHz on a 901-930 MHz RFID reader it pulled an 869 MHz LTE downlink
-            # in as a "spur", a PCS phone in as the "2nd harmonic", and dragged the
-            # measured band edge 21 MHz below the band.
+            # the guard either side of the band and the harmonic search. A wrong
+            # 20 MHz on a 901-930 MHz RFID reader pulled in an 869 MHz LTE
+            # downlink as a "spur", a PCS phone as the "2nd harmonic", and moved
+            # the measured band edge 21 MHz below the band.
             if params['channel_bw_khz'] * 1e3 >= (hi_b - lo_b) * 1e6 / 2:
                 errors.append(f'Hop channel width {params["channel_bw_khz"]:g} kHz is more than half the '
                               'band. It is the width of ONE hop channel (e.g. ~500 kHz for 902-928 MHz '
@@ -361,9 +360,9 @@ def test_span_hz(params):
         # failed rather than missed.
         guard = max(2 * bw, 0.15 * width, 1e6, 2 * tol)
         return min(width + 2 * guard, MAX_SINGLE_SPAN_HZ)
-    # Wide enough that a radio well off its tolerance is still *found* (and
-    # failed with a number) rather than reported as "no carrier", and that the
-    # spurious check sees a couple of channels either side.
+    # Wide enough that a radio well off tolerance is found (and failed with
+    # a number) rather than reported as "no carrier", and that the spurious
+    # check sees a couple of channels either side.
     half = max(2.5 * bw, 3 * tol + bw, 5e3)
     return min(2 * half, MAX_SINGLE_SPAN_HZ)
 
@@ -433,10 +432,10 @@ def measure_emission(freqs, power, thr, noise_mw, channel_bw_hz):
     pk = int(np.argmax(np.where(over, power, -np.inf)))
     half = max(int(math.ceil(1.5 * channel_bw_hz / delta)), 4)
     lo_w, hi_w = max(0, pk - half), min(power.size, pk + half + 1)
-    # Signed, not clipped at zero: clipping turns every noise bin into a small
-    # positive contribution, which on a weak signal in a wide window inflated
-    # the bandwidth and dragged the centre (seen live on an FM station: 321 kHz
-    # and +12.6 kHz instead of ~196 kHz and +3 kHz). Signed residue averages out.
+    # Signed, not clipped at zero: clipping makes every noise bin a small
+    # positive contribution, which inflates bandwidth and shifts the centre on a
+    # weak signal in a wide window (FM station: 321 kHz and +12.6 kHz instead of
+    # ~196 kHz and +3 kHz). Signed residue averages out.
     sig = _lin(power[lo_w:hi_w]) - noise_mw[lo_w:hi_w]
     total = float(sig.sum())
     if total <= 0:
@@ -445,10 +444,10 @@ def measure_emission(freqs, power, thr, noise_mw, channel_bw_hz):
     lo = lo_w + int(np.argmax(cum >= 0.005))
     hi = lo_w + int(np.argmax(cum >= 0.995))
 
-    # The contiguous above-threshold run around the peak (gaps of <= 2 bins
-    # bridged): where this emission actually is. A hopper's band edges come
-    # from this, not the 99 % bandwidth, whose window holds other hops and
-    # noise residue and so wanders up to 1.5 channel widths from the hop.
+    # The contiguous above-threshold run around the peak (gaps <= 2 bins
+    # bridged) is where this emission is. A hopper's band edges come from it, not
+    # the 99 % bandwidth, whose window holds other hops and noise and wanders up
+    # to 1.5 channel widths from the hop.
     c_lo = pk
     while c_lo > 0 and over[max(0, c_lo - 3):c_lo].any():
         c_lo -= 1
@@ -760,7 +759,7 @@ class EquipmentTest(_BaseTest):
             near = (freqs >= self.band[0] - self.bw) & (freqs <= self.band[1] + self.bw)
         else:
             # The channel itself (half its width either side), not a full
-            # bandwidth out -- that reached a neighbouring band's always-on
+            # bandwidth out, which reached a neighbouring band's always-on
             # signal and aborted good tests.
             near = np.abs(freqs - self.f0) <= self.tol + self.bw / 2
         floor = float(np.median(ref.maxhold))
@@ -1035,10 +1034,9 @@ class EquipmentTest(_BaseTest):
         presence = 100.0 * len(hits) / total
         meas['presence_pct'] = _r(presence, 1)
         if self.hopping:
-            # A sweep that lands while the transmitter changes channel sees
-            # nothing; that is hopping, not dropping out. What matters is
-            # whether it ever goes quiet for longer than a hop or two.
-            # Only stretches of misses count, so a slow sweep is not "silence".
+            # A sweep that lands during a channel change sees nothing; that is
+            # hopping, not dropping out. Only quiet stretches longer than a hop
+            # or two count, so a slow sweep is not "silence".
             gap, last_hit, missed = 0.0, None, False
             for t_m, m in zip(self.meas_t, self.meas):
                 if m:
@@ -1049,9 +1047,9 @@ class EquipmentTest(_BaseTest):
                     missed = True
             if missed and last_hit is not None:
                 gap = max(gap, self.meas_t[-1] - last_hit)
-            # Scaled to the sweep rate actually achieved: a narrow, unaveraged
-            # span can take ~0.5 s a sweep, and two unlucky sweeps in a row
-            # between hops are still not a dropout.
+            # Scaled to the achieved sweep rate: a narrow, unaveraged span can
+            # take ~0.5 s a sweep, and two unlucky sweeps between hops are not
+            # a dropout.
             steps = np.diff(self.meas_t)
             limit = max(HOP_MAX_GAP_S, 3.5 * float(np.median(steps))) if steps.size else HOP_MAX_GAP_S
             meas['longest_gap_s'] = _r(gap, 2)
@@ -1131,10 +1129,10 @@ class EquipmentTest(_BaseTest):
         meas['harmonics'] = harmonics
 
         if not self.hopping and seems_hopping:
-            # Checks built on "one fixed carrier" can't be trusted on a hopper:
-            # the stability spread is hop timing, and the harmonic window was
-            # sized by the hop spread. Frequency error stays failed -- the
-            # transmitter really isn't on one frequency.
+            # Checks built on "one fixed carrier" are unreliable on a hopper:
+            # stability spread is hop timing, and the harmonic window is sized
+            # by the hop spread. Frequency error stays failed: the transmitter
+            # really isn't on one frequency.
             for c in checks:
                 if c['status'] == 'fail' and (c['key'] == 'stability' or c['key'].startswith('h')):
                     c['status'] = 'inconclusive'

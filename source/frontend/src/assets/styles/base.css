@@ -1,3 +1,4 @@
+/* Global base styles: resets, design tokens (type scale, colors, chart palette) and Bootstrap overrides. */
 @import "@/assets/styles/fonts.css";
 
 * {
@@ -201,7 +202,7 @@ body,
   pointer-events: none;
 }
 
-/* Bootstrap overrides (!important isn't the best method but oh well*/
+/* Bootstrap overrides (!important is needed to beat Bootstrap's specificity). */
 
 /* BModal: */
 

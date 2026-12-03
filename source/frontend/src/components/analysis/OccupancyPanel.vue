@@ -1,7 +1,9 @@
 <script setup>
-// Spectrum occupancy: for each frequency, the share of monitoring sweeps in
-// which it was busy, by hour of day or by date, as a heat map. Built up by
-// the monitor from every analysed sweep (one every scan interval).
+// Occupancy tab of the Analysis Tools page: for each frequency, the share of
+// monitoring sweeps in which it was busy, by hour of day or by date, as a heat
+// map. The monitor builds it from every analysed sweep (one per scan
+// interval). Emits 'measure' {lo, hi}. Uses analysisStore.getOccupancy
+// (refreshed every 60 s) and prefsStore. View options saved in localStorage.
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useAnalysisStore } from '@/stores/analysisStore'
 import { usePrefsStore } from '@/stores/prefsStore'
@@ -12,7 +14,6 @@ const emit = defineEmits(['measure'])
 const api = useAnalysisStore()
 const prefs = usePrefsStore()
 
-// View options remembered per browser.
 const OCC_KEY = 'rfdemo.analysis.occupancy'
 const occSaved = (() => { try { return JSON.parse(localStorage.getItem(OCC_KEY) || '{}') || {} } catch { return {} } })()
 const mode = ref(['absolute', 'baseline'].includes(occSaved.mode) ? occSaved.mode : 'absolute')

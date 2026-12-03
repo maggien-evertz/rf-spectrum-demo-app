@@ -1,3 +1,4 @@
+"""Blind scan of satellite carriers (carrier filtering, standard and symbol-rate detection). Run: python -m unittest discover tests"""
 import unittest
 
 import blindscan_core as bs

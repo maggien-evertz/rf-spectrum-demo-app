@@ -1,4 +1,7 @@
 <script setup>
+// Equipment test: set up and run an RF test of a radio, with live readout, result
+// and history. Uses rfTestStore (test API) and prefsStore (display options; no
+// page-specific localStorage).
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import DashboardContent from '@/components/dashboard/DashboardContent.vue'
@@ -20,7 +23,7 @@ const route = useRoute()
 
 onMounted(async () => {
 	await store.startPolling()
-	// "Test equipment here" from the waterfall arrives as ?freq=<MHz>.
+	// "Test equipment here" from the Waterfall passes ?freq=<MHz>.
 	const freq = Number(route.query.freq)
 	if (Number.isFinite(freq) && freq > 0) {
 		await nextTick()

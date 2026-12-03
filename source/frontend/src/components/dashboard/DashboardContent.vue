@@ -1,8 +1,10 @@
 <script setup>
+// Page wrapper: DashboardHeader plus the page body. Prop `title`; slots
+// `toolbar` (header) and default (body). Shifts right when uiStore.menuActive.
 import DashboardHeader from './DashboardHeader.vue';
 import { useUiStore } from "@/stores/uiStore";
 
-const ui = useUiStore();	// Keeps track of the menuActive state
+const ui = useUiStore();
 
 const props = defineProps({
 	title: { type: String, required: true }

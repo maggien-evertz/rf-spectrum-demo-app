@@ -1,25 +1,24 @@
-"""Signal analyzer (constellation) for the 7881SA -- shared core.
+"""Signal analyzer (constellation) core for the 7881SA, shared by server.py and spectrum_monitor.py.
 
 The unit has a built-in DVB-S/S2/S2X/DSS demodulator behind
-``POST /api/demod/getAnalysis/`` (taken from its web GUI bundle, like the rest
-of this API; not in the user manual). One call tunes it to a carrier, runs the
-analysis and returns 4096 I/Q symbols plus SNR, carrier frequency error,
-symbol-rate error and a lock flag.
+``POST /api/demod/getAnalysis/`` (found in its web GUI bundle; not in the
+manual). One call tunes to a carrier and returns 4096 I/Q symbols, SNR,
+carrier frequency error, symbol-rate error and a lock flag. This module
+validates settings, builds the request body and parses the response.
 
-Two properties of that call shape everything here, both measured on the unit:
+Measured on the unit:
 
-* It takes ~4.5 s and the analyzer can't sweep meanwhile (a getTrace sent
-  during one waited ~9 s). So, like the waterfall focus, analysis runs only
-  while someone is watching -- the page renews a request file (``TTL_S``) --
-  and ``spectrum_monitor.py`` (the analyzer's only driver) interleaves it with
-  monitoring sweeps rather than starving detection.
+* A call takes ~4.5 s and the analyzer can't sweep meanwhile (a getTrace sent
+  during one waited ~9 s). So analysis runs only while someone watches: the
+  page renews a request file (``TTL_S``), and ``spectrum_monitor.py`` (the
+  analyzer's only driver) interleaves it with monitoring sweeps.
 * ``lock`` is not proof of a carrier: on plain noise at 915 MHz it reported
   lock with ~4.4 dB SNR and a wandering frequency error. Only a tight
-  constellation with a steady SNR well above that means a real demodulation.
+  constellation with steady, clearly higher SNR is a real demodulation.
 
 Contract (files in SPECTRUM_DIR):
   spectrum_demod.json        request -- written by server.py, read by the monitor
-  spectrum_demod_state.json  results + the unit's capabilities -- written by the monitor
+  spectrum_demod_state.json  results + unit capabilities -- written by the monitor
 """
 import math
 import os
@@ -38,8 +37,7 @@ ROLL_OFFS = ('5', '10', '15', '20', '25', '30', '35')       # percent, as the un
 FRAME_LENGTHS = ('NORMAL', 'SHORT')
 ON_OFF = ('ENABLE', 'DISABLE')
 
-# What this deployment's unit reported (getStatus hardware.demodulator.configuration),
-# used until the monitor has asked the unit itself.
+# This unit's getStatus hardware.demodulator.configuration; used until the monitor queries it.
 DEFAULT_CAPABILITIES = {
     'min_mhz': 1.5,
     'max_mhz': 6730.0,
@@ -89,8 +87,8 @@ def capabilities_from_status(status):
 
 
 def modcods_for(standard, caps):
-    """The codings offered for a standard. The unit lists none of its own for
-    DVB-S2X, which demodulates the DVB-S2 set, so that one falls back to it."""
+    """Codings offered for a standard. The unit lists none for DVB-S2X (it
+    demodulates the DVB-S2 set), so that falls back to DVB-S2."""
     codings = caps['modulation_codings']
     own = [m for m in codings if m.split(' ', 1)[0] == standard]
     if not own and standard.startswith('DVB-S2'):
@@ -175,8 +173,8 @@ def settings_key(settings):
 def parse_analysis(resp):
     """getAnalysis JSON -> (measurement dict, flat [i0, q0, i1, q1, ...]).
 
-    The count fields (correctedBlocks, badBlocks, ...) are per-call deltas the
-    GUI sums; they are passed through as-is when present.
+    Count fields (correctedBlocks, badBlocks, ...) are per-call deltas the GUI
+    sums; passed through as-is.
     """
     if not isinstance(resp, dict):
         raise ValueError('response is not an object')

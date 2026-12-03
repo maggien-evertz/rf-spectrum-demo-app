@@ -1,3 +1,5 @@
+// API layer for the Analysis page's tools (/api/analysis/*). Panels keep their
+// own state; nothing is polled app-wide.
 import { defineStore } from 'pinia'
 
 async function request(path, { method = 'GET', body } = {}) {
@@ -23,13 +25,11 @@ async function request(path, { method = 'GET', body } = {}) {
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 
-// Thin API layer for the Analysis tools. Each panel keeps its own state;
-// nothing here is polled app-wide.
 export const useAnalysisStore = defineStore('analysis', () => {
 	/**
-	 * Run a one-off measurement in the monitor and wait for it (it runs
-	 * between monitoring sweeps, so a second or two, longer during a test).
-	 * `onStatus` hears 'queued' / 'running'.
+	 * Run a one-off measurement in the monitor and wait for it. It runs between
+	 * monitoring sweeps (a second or two, longer during a test).
+	 * `onStatus` receives 'queued' / 'running'.
 	 */
 	async function runJob(kind, params, { onStatus, timeoutMs = 60000 } = {}) {
 		const { id } = await request('/api/analysis/job', { method: 'POST', body: { kind, params } })

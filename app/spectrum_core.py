@@ -1,12 +1,14 @@
 """RF spectrum monitoring for the Evertz 7881SA -- shared core.
 
-Holds the config file contract, the analyzer's
-REST client and the baseline/anomaly detector. No Flask in here, so the detector
-is testable on its own (``tests/test_spectrum_core.py``).
+Shared by spectrum_monitor.py (the process that drives the analyzer) and
+server.py (the web server). Holds the file paths and config contract
+(spectrum.json, baseline, state), the analyzer REST client, and the
+baseline/anomaly detector. No Flask here, so the detector is testable alone
+(``tests/test_spectrum_core.py``).
 
-The 7881SA REST API is undocumented in the user manual. Everything the client
-sends was taken from the unit's own web GUI bundle and verified against a live
-unit (DecimatorD4/C-5S, software 3.0.0):
+The 7881SA REST API is undocumented in the user manual. The client's calls were
+taken from the unit's web GUI bundle and verified on a live unit
+(DecimatorD4/C-5S, software 3.0.0):
 
 * auth header      ``Authorization: BasicSED base64(user:pass)`` on every call
 * status           ``GET  /api/decimator/getStatus/``
@@ -35,16 +37,15 @@ SPECTRUM_DIR = os.environ.get('SPECTRUM_DIR') or os.path.dirname(os.path.abspath
 CONFIG_PATH = os.path.join(SPECTRUM_DIR, 'spectrum.json')
 BASELINE_PATH = os.path.join(SPECTRUM_DIR, 'spectrum_baseline.json')
 STATE_PATH = os.path.join(SPECTRUM_DIR, 'spectrum_state.json')
-# Held (locked) by the running monitor for its whole life. The OS drops the
-# lock the moment that process ends, however it ends (window closed, killed),
-# so it says for certain whether a monitor is running -- unlike the age of the
-# state file, which still looks fresh for a while after a hard stop.
+# Locked by the running monitor for its whole life. The OS drops the lock when
+# the process ends however it ends, so it shows for certain whether a monitor
+# runs; the state file's age stays fresh for a while after a hard stop.
 MONITOR_LOCK_PATH = os.path.join(SPECTRUM_DIR, 'spectrum_monitor.lock')
-# The chart's slow-changing lines (baseline, alarm threshold, CFAR threshold),
-# written by the monitor only when they change; the state file's trace carries
-# their revisions and server.py sends them only to a page that lacks them.
+# Chart's slow-changing lines (baseline, alarm threshold, CFAR threshold),
+# written by the monitor only on change. The state file's trace carries their
+# revisions; server.py sends them only to a page that lacks them.
 LINES_PATH = os.path.join(SPECTRUM_DIR, 'spectrum_lines.json')
-# Written by server.py to ask the monitor to empty its event log.
+# Written by server.py to make the monitor empty its event log.
 HISTORY_CLEAR_PATH = os.path.join(SPECTRUM_DIR, 'history_clear.json')
 
 
@@ -74,12 +75,12 @@ def monitor_running():
     f = acquire_monitor_lock()
     if f is None:
         return True
-    f.close()   # closing releases the lock
+    f.close()   # releases the lock
     return False
 
-# Used until the unit has answered once; afterwards the sweep is sized from the
-# limits the unit itself reports (readOnly.maxSpan / maxCenterFrequency), so the
-# "full range" follows the hardware rather than the manual's 5-6730 MHz figure.
+# Used until the unit has answered once; after that the sweep uses the limits
+# it reports (readOnly.maxSpan / maxCenterFrequency), not the manual's
+# 5-6730 MHz.
 FALLBACK_CENTER_HZ = 3367.5e6
 FALLBACK_SPAN_HZ = 6725e6
 
@@ -93,20 +94,19 @@ DEFAULT_CONFIG = {
     'username': 'Admin',
     'password': '',
     'verify_tls': False,
-    # 10 MHz reference. External only when one is actually cabled to the unit's
-    # REF input; accuracy_ppm is what equipment tests quote as their frequency
-    # uncertainty (2.6 ppm is the internal reference's spec).
+    # 10 MHz reference: external only if cabled to the unit's REF input.
+    # accuracy_ppm is the frequency uncertainty equipment tests quote (2.6 ppm
+    # = internal reference spec).
     'reference': {'external': False, 'accuracy_ppm': 2.6},
     # Site name shown on incidents.
     'location': {'name': 'RF Spectrum Monitor'},
-    # attenuation_db: the analyzer's input attenuation for every sweep, or None
-    # for the unit's automatic attenuation. Auto steps ~10 dB when a strong burst
-    # arrives, which lifts the whole noise floor for a sweep or two (the live
-    # trace jumping up and down); a fixed value keeps the floor steady.
+    # attenuation_db: input attenuation for every sweep, or None for the unit's
+    # auto. Auto steps ~10 dB on a strong burst, lifting the whole noise floor
+    # for a sweep or two (live trace jumps); a fixed value keeps it steady.
     'scan': {'points': 8001, 'averages': 5, 'interval_s': 2.0, 'attenuation_db': 0},
     # Live view only (trace + full-span waterfall): averages for the extra
     # display-only sweeps, and how many recent sweeps each update averages.
-    # Detection always uses scan.* sweeps, so these never change what alerts.
+    # Detection always uses scan.* sweeps.
     'display': {'averages': 1, 'smooth_sweeps': 4},
     'baseline': {'sweeps': 150},
     'detection': {
@@ -120,14 +120,13 @@ DEFAULT_CONFIG = {
         'merge_gap_bins': 2,
         'min_width_bins': 1,
         'realert_cooldown_s': 600.0,
-        # Hot spots this close together are one signal. Frequency hoppers (ISM
-        # telemetry, drone control links) land on a different channel every
-        # sweep; matched only bin-to-bin, each hop looked like a new signal and
-        # nothing ever stayed consistent long enough to register.
+        # Hot spots this close are one signal. Frequency hoppers (ISM telemetry,
+        # drone links) change channel every sweep; matched bin-to-bin, each hop
+        # would be a new signal and none would register.
         'track_merge_mhz': 30.0,
         # A dip below min_hit_ratio shorter than this pauses the consistency
-        # clock instead of restarting it. Registering still requires being
-        # consistent at that moment.
+        # clock instead of restarting it. Registering still needs consistency
+        # at that moment.
         'dropout_grace_s': 15.0,
     },
     'ignore_ranges_mhz': [],
@@ -186,10 +185,10 @@ def parse_iso(value):
 # ---------------------------------------------------------------- file helpers
 
 def write_json_atomic(path, obj):
-    """``.tmp`` + ``os.replace``, like every other persisted file here.
+    """Write via ``.tmp`` + ``os.replace``.
 
-    Retried because on Windows the replace fails while another process holds the
-    target open -- the server reads the state file every couple of seconds.
+    Retried: on Windows the replace fails while another process holds the target
+    open (the server reads the state file every couple of seconds).
     """
     tmp = f'{path}.{os.getpid()}.tmp'
     with open(tmp, 'w', encoding='utf-8') as f:
@@ -212,7 +211,7 @@ def read_json(path, default=None):
         except FileNotFoundError:
             return default
         except (PermissionError, json.JSONDecodeError):
-            # Mid-replace on Windows, or a torn read; the next attempt sees the new file.
+            # Mid-replace on Windows or a torn read; the next attempt succeeds.
             time.sleep(0.05)
     return default
 
@@ -228,10 +227,10 @@ def _deep_merge(base, override):
 
 
 def load_config(path=CONFIG_PATH):
-    """Config merged over the defaults, so a key added later always has a value.
+    """Config merged over the defaults, so new keys always have a value.
 
-    Creates the file (with a fresh monitor token) when it is missing or has no
-    token, because the token is what lets the monitor post alerts to the server.
+    Creates the file (with a fresh monitor token) if missing or tokenless; the
+    token lets the monitor post alerts to the server.
     """
     raw = read_json(path, default=None)
     cfg = _deep_merge(DEFAULT_CONFIG, raw if isinstance(raw, dict) else {})
@@ -245,7 +244,7 @@ def save_config(cfg, path=CONFIG_PATH):
     write_json_atomic(path, cfg)
 
 
-# Kept by "reset all settings": without them the app would lose its analyzer.
+# Kept by "reset all settings" so the app keeps its analyzer.
 RESET_KEEPS = ('host', 'username', 'password', 'verify_tls', 'server_url', 'monitor_token', 'baseline_requested_at')
 
 
@@ -284,7 +283,7 @@ def apply_config_update(cfg, update):
                 errors.append(f'{key} cannot be empty')
             else:
                 new[key] = val
-    # Blank means "keep the stored one": the UI never receives the password back.
+    # Blank = keep the stored one (the UI never gets the password back).
     if update.get('password'):
         new['password'] = str(update['password'])
 
@@ -339,7 +338,7 @@ def apply_config_update(cfg, update):
                 new['alert']['priority'] = pri
 
     if 'cfar' in update:
-        import cfar_core   # imports this module; loaded lazily to avoid the cycle
+        import cfar_core   # imports this module; lazy to avoid the cycle
         block, errs = cfar_core.validate_settings(update['cfar'], new.get('cfar'))
         errors.extend(errs)
         if not errs:
@@ -455,11 +454,11 @@ class SpectrumAnalyzerClient:
         return float(obj['freq']) * mult.get(obj.get('units', 'Hz'), 1)
 
     def sweep(self, points, averages, center_hz=None, span_hz=None, detector='Normal', overrides=None):
-        """One sweep -- full span unless ``center_hz``/``span_hz`` narrow it.
+        """One sweep, full span unless ``center_hz``/``span_hz`` narrow it.
 
-        Every getTrace carries its own complete settings, so narrow (equipment
-        test) and full-span (monitoring) sweeps interleave freely from this one
-        process. Returns (start_hz, delta_hz, np.ndarray dBm).
+        Each getTrace carries its complete settings, so narrow (equipment test)
+        and full-span (monitoring) sweeps interleave freely. Returns
+        (start_hz, delta_hz, np.ndarray dBm).
         """
         body = self._trace_body(points, averages, center_hz, span_hz, detector)
         self._apply_overrides(body, overrides)
@@ -487,20 +486,20 @@ class SpectrumAnalyzerClient:
                 self.limits = limits
         except (KeyError, TypeError, ValueError):
             pass
-        # What the unit says it used (e.g. the RBW it chose), for analysis tools.
+        # What the unit reports it used (e.g. chosen RBW), for analysis tools.
         self.last_settings = data.get('desiredSettings')
         return start, delta, power
 
     @staticmethod
     def _apply_overrides(body, overrides):
-        """overrides = {'hardware': {...}, 'client': {...}} merged into the
-        desiredSettings (analysis_core.overrides builds it)."""
+        """Merge overrides ({'hardware': {...}, 'client': {...}}, from
+        analysis_core.overrides) into desiredSettings."""
         for part in ('hardware', 'client'):
             body['desiredSettings'][part].update((overrides or {}).get(part) or {})
 
     def ace(self, points, averages, center_hz, span_hz, optional, overrides=None):
-        """The unit's Automatic Carrier Extraction over one span -> its JSON
-        ({'carriers': [...]} with measured centre/span/peak and band power)."""
+        """Unit's Automatic Carrier Extraction over one span -> its JSON
+        ({'carriers': [...]}: measured centre/span/peak and band power)."""
         body = self._trace_body(points, averages, center_hz, span_hz)
         self._apply_overrides(body, overrides)
         body['optional'] = optional
@@ -517,7 +516,7 @@ class SpectrumAnalyzerClient:
     def demod(self, body):
         """One signal-analyzer run (demod_core.to_api body) -> the unit's JSON.
 
-        Takes ~4.5 s, during which the unit can't sweep -- callers interleave."""
+        Takes ~4.5 s, during which the unit can't sweep."""
         try:
             resp = self.session.post(f'{self.base}/api/demod/getAnalysis/', json=body,
                                      verify=self.verify, timeout=self.timeout)
@@ -525,12 +524,12 @@ class SpectrumAnalyzerClient:
             raise AnalyzerError(f'getAnalysis: cannot reach {self.host}: {e}') from e
         return self._check(resp, 'getAnalysis')
 
-    # The unit's own network settings. Same undocumented API as the rest, taken
-    # from the GUI bundle's Network panel: getConfig returns the whole config
-    # ('network' = {hostname, interface[1], staticRoutes[10], restartRequired});
-    # setNetwork takes {hostname, interface, staticRoutes} back and answers with
-    # the new network block, restartRequired true when it only applies after a
-    # resetHardware (a GET answering plain text, not JSON).
+    # The unit's network settings (from the GUI's Network panel): getConfig
+    # returns the whole config ('network' = {hostname, interface[1],
+    # staticRoutes[10], restartRequired}). setNetwork takes {hostname,
+    # interface, staticRoutes} and returns the new network block;
+    # restartRequired is true when it applies only after resetHardware (a GET
+    # answering plain text, not JSON).
 
     def get_network(self):
         try:
@@ -565,9 +564,9 @@ class SpectrumAnalyzerClient:
 
 
 def validate_ipv4_network(address, netmask, gateway):
-    """(address, netmask, gateway) as clean strings, or raise ValueError with a
-    message for the form. Gateway '' / 0.0.0.0 = none; otherwise it must sit on
-    the address's own subnet, or the unit would be unreachable off-subnet."""
+    """(address, netmask, gateway) as clean strings, or ValueError with a form
+    message. Gateway '' / 0.0.0.0 = none; otherwise it must be on the address's
+    subnet, or the unit would be unreachable."""
     import ipaddress
     try:
         addr = ipaddress.IPv4Address(str(address).strip())
@@ -598,16 +597,15 @@ def validate_ipv4_network(address, netmask, gateway):
 # ------------------------------------------------------------- the detector
 
 def grid_of(start_hz, delta_hz, n):
-    # Rounded so float noise in the unit's own arithmetic never reads as a new grid.
+    # Rounded so float noise never reads as a new grid.
     return {'start_hz': round(float(start_hz), 1), 'delta_hz': round(float(delta_hz), 3), 'n': int(n)}
 
 
 class BaselineLearner:
     """Collects ``target`` sweeps on one frequency grid, then summarises each bin.
 
-    A grid change mid-collection (the unit adopting its own span limits after the
-    first sweep, or a settings change) restarts the collection: statistics over
-    two different grids would describe neither.
+    A grid change mid-collection (unit adopting its span limits after the first
+    sweep, or a settings change) restarts collection.
     """
 
     def __init__(self, target, scan_settings):
@@ -639,7 +637,7 @@ class BaselineLearner:
             'scan': self.scan,
             'sweeps': int(data.shape[0]),
             'median': median.round(2).tolist(),
-            # MAD scaled to a normal sigma; robust to the bursts that inflate a stdev.
+            # MAD scaled to a normal sigma; robust to bursts that inflate a stdev.
             'sigma': (1.4826 * mad).round(2).tolist(),
             'p_hi': np.percentile(data, percentile, axis=0).round(2).tolist(),
             'percentile': float(percentile),
@@ -670,7 +668,7 @@ class _Track:
         self.positions = {cluster['peak_bin']}
 
     def absorb(self, other, window):
-        """Fold another track into this one (they turned out to be one signal)."""
+        """Fold another track into this one (same signal)."""
         self.lo, self.hi = min(self.lo, other.lo), max(self.hi, other.hi)
         if other.peak_dbm > self.peak_dbm:
             self.peak_bin, self.peak_dbm = other.peak_bin, other.peak_dbm
@@ -679,7 +677,7 @@ class _Track:
         self.max_excess_db = max(self.max_excess_db, other.max_excess_db)
         self.first_seen = min(self.first_seen, other.first_seen)
         self.last_hit = max(self.last_hit, other.last_hit)
-        # Both deques end at the same (latest) sweep, so align them from the right.
+        # Both deques end at the latest sweep: align from the right.
         a, b = list(self.hits), list(other.hits)
         n = max(len(a), len(b))
         a, b = [False] * (n - len(a)) + a, [False] * (n - len(b)) + b
@@ -695,21 +693,20 @@ class _Track:
 
     @property
     def hopping(self):
-        # Hits spread across a band several times wider than any single burst.
+        # Hits spread over a band several times wider than any single burst.
         return len(self.positions) >= 3 and (self.hi - self.lo + 1) >= 3 * max(self.max_width, 1)
 
 
 class AnomalyDetector:
     """Per-bin threshold from the baseline, then persistence rules on top.
 
-    A bin is "hot" when it exceeds ``max(median + k_sigma*sigma, p_hi) + margin_db``:
-    p_hi (the 99th percentile seen while learning) already contains each bin's
-    normal bursts, so a frequency that was busy during learning has to get louder
-    than its own worst-normal before it counts. Hot bins are grouped into signals
-    and tracked across sweeps. A signal is only *registered* once it has been hot
-    in at least ``min_hit_ratio`` of the last ``window_sweeps`` sweeps,
-    continuously, for ``min_duration_s``. A single spike, or a signal that
-    flickers below that ratio, never registers.
+    A bin is "hot" when it exceeds ``max(median + k_sigma*sigma, p_hi) + margin_db``.
+    p_hi (99th percentile seen while learning) already contains each bin's normal
+    bursts, so a frequency busy during learning must get louder than its own
+    worst-normal. Hot bins are grouped into signals and tracked across sweeps. A
+    signal is *registered* only once hot in at least ``min_hit_ratio`` of the
+    last ``window_sweeps`` sweeps, continuously, for ``min_duration_s``. A single
+    spike, or a signal flickering below that ratio, never registers.
     """
 
     def __init__(self, baseline, detection, ignore_ranges_mhz=()):
@@ -739,10 +736,9 @@ class AnomalyDetector:
         return mask
 
     def set_extra_ignore(self, ranges_mhz):
-        """Bands to ignore on top of the configured ones -- an equipment test's
-        transmitter is a known, deliberate signal and must never raise an
-        unauthorized-signal incident. Candidates already forming inside a newly
-        ignored band are dropped; registered ones clear normally."""
+        """Bands to ignore on top of the configured ones (an equipment test's
+        transmitter must never raise an incident). Candidates forming inside a
+        newly ignored band are dropped; registered ones clear normally."""
         ranges = [list(r) for r in ranges_mhz or ()]
         if ranges == self.extra_ignore:
             return
@@ -784,9 +780,8 @@ class AnomalyDetector:
         return max(int(self.p['merge_gap_bins']) + 1, int(math.ceil(merge_hz / self.grid['delta_hz'])))
 
     def _merge_tracks(self, tol, window):
-        """Tracks that have grown to within ``tol`` of each other are one signal.
-        The older (or the registered) one survives, so an incident already
-        raised is not raised again under a new id."""
+        """Tracks within ``tol`` of each other are one signal. The older (or
+        registered) one survives, so a raised incident isn't re-raised."""
         self.tracks.sort(key=lambda t: t.lo)
         out = []
         for t in self.tracks:
@@ -848,7 +843,7 @@ class AnomalyDetector:
                     t.streak_start = now
                 t.lost_since = None
             elif t.streak_start is not None:
-                # Brief dips (a hopper's off-air sweep or two) pause, not reset.
+                # Brief dips (a hopper's off-air sweep) pause, not reset.
                 if t.lost_since is None:
                     t.lost_since = now
                 if now - t.lost_since > grace:
@@ -926,8 +921,8 @@ class AnomalyDetector:
 
 
 def downsample_max(values, target=DISPLAY_POINTS):
-    """Max-pool to at most ``target`` points: a narrow carrier must survive the
-    zoom-out a plot needs, which an average or a stride would erase."""
+    """Max-pool to at most ``target`` points, so a narrow carrier survives the
+    zoom-out (an average or stride would erase it)."""
     v = np.asarray(values, dtype=np.float32)
     factor = max(1, math.ceil(v.size / target))
     pad = (-v.size) % factor

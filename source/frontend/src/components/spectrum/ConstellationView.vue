@@ -1,8 +1,10 @@
 <script setup>
-// I/Q scatter of the signal analyzer's symbols. Each analysis is one batch of
-// ~4096 points; the last `persistence` batches are drawn, older ones fainter,
-// so a constellation that is drifting or smearing shows it. Redrawn only when
-// the data, the settings or the size change -- a new batch every ~5 s.
+// I/Q scatter of the signal analyzer's symbols, used by SignalAnalyzer and
+// BlindScanPanel. Each analysis is one batch of ~4096 points; the last
+// `persistence` batches are drawn, older ones fainter, so drift or smearing
+// shows. Redrawn only when data, settings or size change (a batch every ~5 s).
+// Props: batches, persistence, pointSize, color, showRms, ideal. No events,
+// stores or API calls; exposes a PNG export for Save image.
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { plotScale, rmsRadius } from '@/utils/constellation'
 
@@ -43,7 +45,7 @@ function draw() {
 	const scale = plotScale(iqs)
 	const px = plot / 2 / scale
 
-	// grid: quarters of the scale, plus the axes
+	// Grid: quarters of the scale, plus the axes
 	ctx.strokeStyle = 'rgba(120, 120, 120, 0.22)'
 	ctx.lineWidth = 1
 	ctx.beginPath()

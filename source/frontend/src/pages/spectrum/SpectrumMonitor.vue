@@ -1,4 +1,7 @@
 <script setup>
+// RF Spectrum page: live spectrum chart, detected signals and incident lists, and
+// monitor status. spectrumStore polls the monitor API; prefsStore holds display
+// options. localStorage: rfdemo.spectrum.view (CFAR line, lower-panel list).
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import DashboardContent from '@/components/dashboard/DashboardContent.vue'
 import Metric from '@/components/Metric.vue'
@@ -14,9 +17,9 @@ const now = ref(Date.now())
 let clock = null
 
 onMounted(() => {
-	// The monitor sweeps back to back (~0.55 s each) while idle; polling at
-	// 0.25 s puts each sweep on screen almost as it lands. Polls with nothing
-	// new come back as a tiny `unchanged` reply (spectrumStore `since`).
+	// The monitor sweeps back to back (~0.55 s each) while idle; 0.25 s polling
+	// shows each sweep almost as it lands. Polls with nothing new return a tiny
+	// `unchanged` reply (spectrumStore `since`).
 	store.startPolling(250)
 	clock = setInterval(() => { now.value = Date.now() }, 1000)
 })
@@ -42,7 +45,7 @@ const active = computed(() => s.value?.active || [])
 const cfar = computed(() => s.value?.cfar || null)
 const cfarSignals = computed(() => cfar.value?.signals || [])
 
-// Per-browser view choices: CFAR line on the chart, which list the lower panel shows.
+// View choices: CFAR line on the chart, list shown in the lower panel.
 const VIEW_KEY = 'rfdemo.spectrum.view'
 const view = ref({ showCfar: true, list: 'anomalies', zoom: null })
 try { Object.assign(view.value, JSON.parse(localStorage.getItem(VIEW_KEY) || '{}')) } catch { /* defaults */ }
@@ -108,12 +111,12 @@ function clockTime(iso) {
 	return prefs.formatTime(iso)
 }
 
-// A hopper has no one frequency -- name the band it moves across.
+// A hopper has no single frequency; name the band it moves across.
 function freq(t) {
 	return t.hopping ? prefs.formatBand(t.low_mhz, t.high_mhz) : prefs.formatFreq(t.center_mhz)
 }
 
-// Waterfall deep link with some context either side of the signal.
+// Waterfall deep link with context on either side of the signal.
 function waterfallLink(t) {
 	const pad = Math.max(1, (t.high_mhz - t.low_mhz) * 0.5)
 	return { path: '/waterfall', query: { lo: (t.low_mhz - pad).toFixed(3), hi: (t.high_mhz + pad).toFixed(3) } }
@@ -144,8 +147,8 @@ const EVENT_TEXT = {
 	carrier_ok: (e) => `Carrier "${e.carrier}" back to normal`,
 }
 
-// While an equipment test transmits, its bands are ignored by detection so the
-// radio under test never raises an unauthorized-signal incident -- say so.
+// During an equipment test its bands are ignored by detection, so the radio
+// under test raises no unauthorized-signal incident; show that.
 const testInProgress = computed(() => {
 	const t = s.value?.equipment_test
 	return t && t.ignore_ranges_mhz?.length ? t : null
@@ -161,7 +164,7 @@ async function clearLog() {
 	actionError.value = ''
 	try {
 		await store.clearHistory()
-		// The monitor empties it on its next step (well under a second).
+		// The monitor empties it on its next step (under a second).
 		setTimeout(() => { clearing.value = false }, 1500)
 	} catch (e) {
 		actionError.value = e.message

@@ -1,7 +1,9 @@
 <script setup>
-// Band recorder: pick a band, record its spectrum over time, replay it later.
-// spectrum_monitor.py does the sweeping, so a recording carries on with this
-// page (or the browser) closed; it stops at the set duration or on Stop.
+// Band recorder: record a band's spectrum over time and replay it later.
+// recordingsStore calls the recordings API; spectrum_monitor.py does the
+// sweeping, so a recording continues with the page closed and stops at the set
+// duration or on Stop. The new-recording form is saved in localStorage
+// (rfdemo.recordings.form).
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import DashboardContent from '@/components/dashboard/DashboardContent.vue'
@@ -43,7 +45,7 @@ function loadForm() {
 		const saved = JSON.parse(localStorage.getItem(FORM_KEY) || 'null')
 		if (saved && typeof saved === 'object') Object.assign(base, saved, { name: '', notes: '' })
 	} catch {
-		// private window / blocked storage: start from the defaults
+		// Storage blocked: use defaults.
 	}
 	return base
 }
@@ -52,11 +54,11 @@ watch(form, (f) => {
 	try {
 		localStorage.setItem(FORM_KEY, JSON.stringify({ ...f, name: '', notes: '' }))
 	} catch {
-		// not remembered; harmless
+		// Not saved; harmless.
 	}
 }, { deep: true })
 
-// Links from the Waterfall selection and from incidents prefill the band.
+// Links from the Waterfall and incidents prefill the band.
 function applyQuery() {
 	const lo = Number(route.query.lo)
 	const hi = Number(route.query.hi)
@@ -85,8 +87,8 @@ onMounted(() => {
 onBeforeUnmount(() => store.stopPolling())
 
 watch(() => [route.query.lo, route.query.hi], applyQuery)
-// ?t= (seconds into the recording) only applies to the recording the link
-// opened with; picking another starts at its beginning.
+// ?t= (seconds into the recording) applies only to the recording the link
+// opened; other recordings start at the beginning.
 const startAt = ref(route.query.t !== undefined && Number.isFinite(Number(route.query.t)) ? Number(route.query.t) : null)
 watch(selectedId, (v, old) => {
 	const q = { ...route.query }
@@ -115,7 +117,7 @@ watch(() => store.recordings, (list) => {
 		selectedId.value = pendingSelect.value
 		pendingSelect.value = null
 	}
-	// Opening the page while something is recording: show it.
+	// If a recording is already running, show it.
 	if (!selectedId.value && store.active && list.some((r) => r.id === store.active.id)) selectedId.value = store.active.id
 	if (selectedId.value && !store.loading && !list.some((r) => r.id === selectedId.value) && !pendingSelect.value) selectedId.value = null
 })

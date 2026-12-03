@@ -1,6 +1,7 @@
 <script setup>
 // Every stored test, newest first: a maintenance record per radio. Filter by
 // any text (equipment, serial, preset, operator) to see one unit's history.
+// Exports CSV. Emits 'open' (test id). Uses rfTestStore and prefsStore.
 import { computed, ref } from 'vue'
 import { useRfTestStore } from '@/stores/rfTestStore'
 import { usePrefsStore } from '@/stores/prefsStore'

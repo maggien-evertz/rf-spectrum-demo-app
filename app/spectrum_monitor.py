@@ -1,37 +1,37 @@
 """RF spectrum monitor -- the one process that talks to the 7881SA.
 
-In the standalone RF Spectrum demo, server.py starts this as a child process
-(START.bat -> server.py -> spectrum_monitor.py), so exactly one process drives
-the analyzer; the web server only reads and writes files.
+server.py starts this as a child process (START.bat -> server.py ->
+spectrum_monitor.py), so exactly one process drives the analyzer; the web
+server only reads and writes files. It sweeps, learns the baseline, detects
+anomalies and CFAR signals, and runs the other analyzer jobs listed below.
 
-Contract with server.py (all files in SPECTRUM_DIR, default: this directory):
+Contract with server.py (files in SPECTRUM_DIR, default: this directory):
   spectrum.json           config -- written by server.py (UI), only read here
   spectrum_baseline.json  learned baseline -- written here
   spectrum_state.json     live status for the UI -- written here every sweep
-  incidents               POST {server_url}/api/spectrum/alert with the
-                          shared monitor_token; server.py stays the only writer
-                          of incidents.json
+  incidents               POST {server_url}/api/spectrum/alert with the shared
+                          monitor_token; server.py is the only writer of
+                          incidents.json
 
-Equipment tests (rftest_core.py) run here too, because this is the one process
-allowed to drive the analyzer:
+Equipment tests (rftest_core.py), run here because only this process may
+drive the analyzer:
   rftest_command.json     start/cancel -- written by server.py, read here
-  rftest_state.json       the running test's live view -- written here
+  rftest_state.json       running test's live view -- written here
   results                 POST {server_url}/api/rftest/result (same token);
                           server.py stores them
-While a test runs its narrow sweeps go between the monitoring sweeps, and the
-anomaly detector ignores the test's bands so the transmitter under test never
-raises an unauthorized-signal incident.
+A test's narrow sweeps go between monitoring sweeps, and the anomaly detector
+ignores the test's bands so the transmitter never raises an incident.
 
-Waterfall (waterfall_core.py): every monitoring sweep also becomes a row of the
-full-span waterfall; while a focus request is live (spectrum_focus.json,
-renewed by the page) fast narrow sweeps of that span fill the focus waterfall
+Waterfall (waterfall_core.py): every monitoring sweep becomes a row of the
+full-span waterfall. While a focus request is live (spectrum_focus.json,
+renewed by the page), fast narrow sweeps of that span fill the focus waterfall
 between monitoring sweeps. An equipment test pre-empts focus sweeps.
 
-When nothing else wants the analyzer, full-span sweeps run back to back (one
-per waterfall_core.FULL_MIN_INTERVAL_S at most) so the trace and waterfall move
+When nothing else wants the analyzer, full-span sweeps run back to back (at
+most one per waterfall_core.FULL_MIN_INTERVAL_S) so the trace and waterfall move
 live. Only one sweep per scan.interval_s feeds the baseline learner and the
-anomaly detector, so detection timing is the same as before; the others are
-display-only and use the faster 'display' settings.
+anomaly detector; the others are display-only and use the faster 'display'
+settings.
 
 Signal analyzer (demod_core.py): while a demod request is live
 (spectrum_demod.json, renewed by the page) the unit's DVB-S/S2 demodulator runs
@@ -40,8 +40,8 @@ pre-empts focus sweeps; an equipment test pre-empts it.
 
 Band recordings (recording_core.py): recording_command.json starts/stops one;
 its narrow sweeps are appended to recordings/<id>.bin between monitoring
-sweeps, and it keeps going with no page open. An equipment test pre-empts it;
-a fast one (interval < SHARE_INTERVAL_S) pauses focus and the signal analyzer.
+sweeps, and it continues with no page open. An equipment test pre-empts it; a
+fast one (interval < SHARE_INTERVAL_S) pauses focus and the signal analyzer.
 """
 import os
 import signal
@@ -65,20 +65,20 @@ import spectrum_core as sc
 _running = True
 
 # Live view settings (config 'display', Settings page):
-#   averages       for the display-only full-span sweeps (the back-to-back ones
-#                  the learner/detector skip). 1 sweeps ~2x faster than 5 on
-#                  the 7881SA; the sweeps detection consumes keep scan.averages.
-#   smooth_sweeps  the trace and full-span waterfall show the mean (in dB) of
-#                  this many recent sweeps: updated every sweep, about as quiet
-#                  as more averages. Also limited to smooth_window_s() so no
-#                  smear builds up when sweeps are spread out (focus, test,
-#                  analyzer running). Detection consumes the raw sweeps.
+#   averages       for the display-only full-span sweeps (the back-to-back
+#                  ones the learner/detector skip). 1 sweeps ~2x faster than 5
+#                  on the 7881SA; detection sweeps keep scan.averages.
+#   smooth_sweeps  trace and full-span waterfall show the mean (dB) of this
+#                  many recent sweeps: updates every sweep, about as quiet as
+#                  more averages. Limited to smooth_window_s() so no smear
+#                  builds when sweeps are spread out (focus, test, analyzer).
+#                  Detection uses the raw sweeps.
 DISPLAY_SMOOTH_MAX = 10
 MASK_INCIDENT_COOLDOWN_S = 600.0   # one mask incident per mask per 10 min
 
 
 def smooth_window_s(n):
-    # ~0.27 s between display sweeps; 4 sweeps -> 1.1 s.
+    # ~0.27 s between display sweeps (4 sweeps -> 1.1 s).
     return (n - 1) * 0.3 + 0.2
 
 
@@ -97,11 +97,10 @@ class Monitor:
         self.client = None
         self.client_key = None
         self.baseline = sc.read_json(sc.BASELINE_PATH)
-        # The saved baseline is only trusted (shown, used for detection) once
-        # the analyzer it was learned on has answered in this session: it is
-        # tagged with that unit's serial number. Until then -- no analyzer, a
-        # different one, or a data folder copied from another computer -- the
-        # pages show no baseline.
+        # The saved baseline is trusted (shown, used for detection) only once
+        # the analyzer it was learned on (tagged by serial number) has answered
+        # this session. Until then (no analyzer, a different one, or a data
+        # folder copied from another computer) pages show no baseline.
         self.baseline_ok_for = None   # client_key the baseline was confirmed against
         self._unit = None
         self._unit_for = None
@@ -110,7 +109,7 @@ class Monitor:
         self.pending_alerts = []
         prev = sc.read_json(sc.STATE_PATH) or {}
         self.history = list(prev.get('history') or [])[-sc.HISTORY_LIMIT:]
-        # A clear requested while the monitor was down still applies at start.
+        # A clear requested while the monitor was down applies at start.
         self.history_cleared_id = prev.get('history_cleared_id')
         self._last_status = None
         self.last_error = None
@@ -122,7 +121,7 @@ class Monitor:
         self.sweeps_total = 0
         # equipment tests
         self.test = None
-        self.rejected = None      # the last start command refused, for the page to show
+        self.rejected = None      # last refused start command, for the page
         self.test_handled = None          # id of the finished test already logged/queued
         self.test_ignore_until = 0.0
         self.test_errors = 0
@@ -140,7 +139,7 @@ class Monitor:
         self.focus_key = None
         self.focus_error = None
         self.focus_sweep_ms = None
-        self.last_analysed_at = 0.0
+        self.last_analysed_at = 0.0   # start time of the last sweep the learner/detector consumed
         # CFAR (cfar_core.py): signals in the last analysed sweep
         self.cfar = None              # summary for the page
         self.cfar_threshold = None    # downsampled threshold, for the chart
@@ -148,7 +147,7 @@ class Monitor:
         self.cfar_mask = None         # full-resolution hits, for confirm mode
         self.cfar_gen = 0             # bumped on every new CFAR threshold
         self.detector_gen = 0         # bumped on every new anomaly detector
-        self.lines = {'base': {'rev': 0, 'key': None}, 'cfar': {'rev': 0, 'key': None}}       # start time of the last sweep the learner/detector consumed
+        self.lines = {'base': {'rev': 0, 'key': None}, 'cfar': {'rev': 0, 'key': None}}       # revision/key of each chart line in LINES_PATH
         # signal analyzer
         self.demod_caps = None            # dict once known; False if the unit has no demodulator
         self.caps_for = None              # client key the capabilities were read with
@@ -206,8 +205,8 @@ class Monitor:
         return self.client
 
     def _scan_settings(self):
-        # Part of the baseline's identity: a baseline learned at another
-        # attenuation (or with auto) has a different noise floor.
+        # Part of the baseline's identity: another attenuation (or auto) means
+        # a different noise floor.
         att = self.cfg['scan'].get('attenuation_db')
         return {'points': int(self.cfg['scan']['points']),
                 'averages': int(self.cfg['scan']['averages']),
@@ -226,7 +225,7 @@ class Monitor:
 
     def _unit_id(self):
         """Serial number of the connected analyzer (read once per connection),
-        or None if the unit can't be asked right now."""
+        or None if it can't be read now."""
         if self._unit_for != self.client_key or self._unit is None:
             try:
                 st = self._client().status()
@@ -316,7 +315,7 @@ class Monitor:
                 self.next_monitor_at = time.time() + delay
                 return 0.0
             return self._test_step()
-        # A measurement someone just asked for: a few seconds at most.
+        # A requested measurement: a few seconds at most.
         job = self._pending_job()
         if job is not None:
             return self._run_job(job)
@@ -338,8 +337,8 @@ class Monitor:
                 if self.rec.fast:
                     self._note_demod_paused()
                 return self._rec_step() if wait <= 0 else min(wait, max(0.0, self.next_monitor_at - time.time()))
-            # A slow recording shares: everything else runs in between, but
-            # never past the recording's next sweep.
+            # A slow recording shares: everything else runs in between, but not
+            # past the recording's next sweep.
             return min(self._step_others(), self.rec.wait_s(time.time()))
         return self._step_others()
 
@@ -403,7 +402,7 @@ class Monitor:
         delay = self._monitor_step()
         self.next_monitor_at = time.time() + delay
         # Nothing else wants the analyzer: keep sweeping for the live view
-        # (_monitor_step decides which of these sweeps detection consumes).
+        # (_monitor_step decides which sweeps detection uses).
         if self.cfg['enabled'] and self.consecutive_errors == 0:
             delay = min(delay, max(0.0, wf.FULL_MIN_INTERVAL_S - (time.time() - t0)))
         return delay
@@ -423,7 +422,7 @@ class Monitor:
         client = self._client()
         limits_before = client.limits
         # Decided before sweeping so display-only sweeps can use fewer averages.
-        # Spacing is measured start to start, one analysed sweep per interval_s.
+        # Spacing is start to start: one analysed sweep per interval_s.
         interval = float(self.cfg['scan']['interval_s'])
         analyse = t0 - self.last_analysed_at >= interval * 0.9
         settings = self._scan_settings()
@@ -436,17 +435,17 @@ class Monitor:
             if str(e) != self.last_error:
                 log(str(e))
             self.last_error = str(e)
-            # Whatever answers next may be a different unit: check it again.
+            # The next responder may be a different unit: re-check.
             self.baseline_ok_for = None
             self._unit_for = None
             self._write_state('error')
             return min(30.0, float(self.cfg['scan']['interval_s']) * 2 ** min(self.consecutive_errors, 4))
         if client.limits != limits_before:
-            # This sweep went out on the built-in span guess and the unit has
-            # only now reported its real limits (first sweep after a start, or
-            # a different analyzer). Its grid isn't the real one: fed onward it
-            # would throw the baseline away (a 5 min relearn on every restart,
-            # seen with the 1.5 MHz-capable unit) and wipe the waterfall history.
+            # This sweep used the built-in span guess; the unit has only now
+            # reported its real limits (first sweep after a start, or a different
+            # analyzer). Its grid is wrong: fed onward it would discard the
+            # baseline (5 min relearn per restart, seen on a 1.5 MHz-capable
+            # unit) and wipe the waterfall history.
             log('analyzer span limits learned; repeating the first sweep on them')
             return 0.0
         now = time.time()
@@ -463,10 +462,10 @@ class Monitor:
         except OSError as e:
             log(f'cannot write {wf.FULL_PATH}: {e}')
 
-        # Display-only sweep: the extra back-to-back sweeps exist for the live
+        # Display-only sweep: the extra back-to-back sweeps are for the live
         # view. Feeding them to the learner/detector would shrink every
-        # sweep-counted window (baseline length, window_sweeps) by the same
-        # factor and change what the configured detection settings mean.
+        # sweep-counted window (baseline length, window_sweeps) and change what
+        # the detection settings mean.
         if not analyse:
             self._write_state('learning' if self.learner is not None
                               else 'monitoring' if self._baseline_confirmed() else 'connecting')
@@ -596,9 +595,9 @@ class Monitor:
 
     def _chart_lines(self, start, delta, n, grid):
         """Baseline / alarm threshold / CFAR threshold for the chart. They change
-        only on a relearn or a new CFAR result (every analysed sweep), not on
-        each display sweep, so they go to LINES_PATH when they change instead
-        of into every state write (they were ~3/4 of it, rewritten 3x a second)."""
+        only on a relearn or new CFAR result (each analysed sweep), so they go to
+        LINES_PATH on change instead of into every state write (~3/4 of its
+        size, rewritten 3x a second)."""
         det = self.detector
         base_ok = det is not None and self._baseline_confirmed() and det.matches_grid(start, delta, n)
         cfar_ok = self.cfar_threshold is not None and self.cfar_grid == (start, delta, n)
@@ -697,13 +696,13 @@ class Monitor:
     # -------------------------------------------------------- signal analyzer
 
     def _refresh_caps(self):
-        """Ask the unit what its demodulator supports, once per analyzer (and
-        again a minute after a failure), so the page offers only real options."""
+        """Ask what the unit's demodulator supports, once per analyzer (retry a
+        minute after a failure), so the page offers only real options."""
         self._client()
         if self.caps_for == self.client_key or time.time() < self.caps_retry_at:
             return
-        # Only once sweeps are getting through: against an unreachable unit this
-        # call would just add its own timeout to every retry.
+        # Only once sweeps get through: an unreachable unit would add this
+        # call's timeout to every retry.
         if self.sweeps_total == 0 or self.consecutive_errors:
             return
         self.caps_retry_at = time.time() + 60.0
@@ -730,7 +729,7 @@ class Monitor:
             self.demod_latest = None
             self.demod_series = []
             self.demod_error = None
-        # Re-validated here: the request file is this process's trust boundary.
+        # Re-validated: the request file is this process's trust boundary.
         settings, errors = dm.validate_settings(raw, self.demod_caps or None)
         if self.demod_caps is False:
             errors = ['This analyzer reports no demodulator (signal analyzer licence).']
@@ -762,8 +761,8 @@ class Monitor:
         doc = {'version': 1, 'updated_at': sc.utc_now_iso(), 'updated_epoch': time.time(),
                'available': self.demod_caps is not False,
                'capabilities': self.demod_caps or None,
-               # The settings these results belong to: the page drops results
-               # left over from before its own latest change.
+               # Settings these results belong to: the page drops results older
+               # than its latest change.
                'settings': req['settings'] if req else None,
                'error': self.demod_error, 'analysis_ms': self.demod_ms,
                'latest': self.demod_latest, 'series': self.demod_series}
@@ -774,7 +773,7 @@ class Monitor:
 
     def _note_demod_paused(self):
         """A fast recording holds the analyzer: tell the signal analyzer page
-        why nothing is coming instead of leaving it waiting."""
+        why nothing is coming."""
         req = dm.read_request()
         if req is None:
             self.demod_paused_note = None
@@ -782,7 +781,7 @@ class Monitor:
         if self.demod_paused_note == self.rec.id:
             return
         self.demod_paused_note = self.rec.id
-        self.demod_key = None   # results resume as a fresh run afterwards
+        self.demod_key = None   # results resume as a fresh run
         self.demod_error = f'Paused: the band recording "{self.rec.meta["name"]}" is using the analyzer'
         self._write_demod_state(req)
 
@@ -1113,9 +1112,9 @@ class Monitor:
                     f'({ev["worst_margin_db"]:+.1f} dB over the limit)')
                 self._event({'type': 'mask_breach', 'mask': m['name'], 'worst_mhz': ev['worst_mhz'],
                              'margin_db': ev['worst_margin_db']})
-                # One incident per mask per cooldown: a signal that keeps
-                # coming back (a beacon, a duty-cycled link) is logged each
-                # time but doesn't flood the incident list.
+                # One incident per mask per cooldown: a returning signal (beacon,
+                # duty-cycled link) is logged each time but doesn't flood the
+                # incident list.
                 if time.time() - rt_.get('incident_at', 0) < MASK_INCIDENT_COOLDOWN_S:
                     log(f'mask "{m["name"]}": incident suppressed (cooldown)')
                     self._write_masks_state()
@@ -1294,8 +1293,8 @@ class Monitor:
 
     @staticmethod
     def _command_stamp():
-        # The focus and analyzer requests count as commands too: a new span or
-        # carrier should start now, not after the current monitoring back-off.
+        # Focus and analyzer requests count as commands too: a new span or
+        # carrier should start now, not after the monitoring back-off.
         stamps = []
         for path in (rt.COMMAND_PATH, wf.FOCUS_REQUEST_PATH, dm.REQUEST_PATH, rc.COMMAND_PATH,
                      ac.JOB_PATH, ac.LAB_REQUEST_PATH):
@@ -1306,8 +1305,8 @@ class Monitor:
         return tuple(stamps)
 
     def command_waiting(self):
-        """Cheap check the main loop makes while sleeping, so a Start click is
-        picked up in ~0.25 s even during a long monitoring back-off."""
+        """Cheap check made while sleeping, so a Start click is picked up in
+        ~0.25 s even during a long monitoring back-off."""
         return self._command_stamp() != self._command_mtime
 
     def _poll_command(self):
@@ -1337,8 +1336,7 @@ class Monitor:
         analyzer = {'host': self.cfg['host'],
                     'reference_external': bool(self.cfg['reference']['external']),
                     'accuracy_ppm': float(self.cfg['reference']['accuracy_ppm'])}
-        # Re-validated here as well: the command file is this process's trust
-        # boundary, whatever wrote it.
+        # Re-validated: the command file is this process's trust boundary.
         if cmd.get('mode') == 'locate':
             params, errors, _ = rt.validate_locate_params(cmd.get('params'))
         else:
@@ -1346,9 +1344,8 @@ class Monitor:
         if errors or not rt.RESULT_ID_RE.match(str(cmd.get('test_id') or '')):
             message = '; '.join(errors) or 'bad test_id'
             log(f'rejecting test command {cmd["id"]}: {message}')
-            # Published, so the page says why instead of nothing happening --
-            # seen when a server still running older validation accepted a
-            # start this monitor's newer rules refuse.
+            # Published so the page says why (seen when a server with older
+            # validation accepted a start this monitor's newer rules refuse).
             self.rejected = {'command_id': cmd['id'], 'test_id': cmd.get('test_id'), 'message': message,
                              'at': sc.utc_now_iso()}
             self._write_live(force=True)
@@ -1397,7 +1394,7 @@ class Monitor:
         if t is None or self.test_handled == t.id:
             return
         self.test_handled = t.id
-        # The transmitter takes a moment to be unkeyed after "Done".
+        # The transmitter takes a moment to unkey after "Done".
         self.test_ignore_until = time.time() + 30.0
         if t.mode == 'test' and t.result is not None:
             r = t.result
@@ -1476,7 +1473,7 @@ def main():
         return
     m = Monitor()
     log(f'started; config {sc.CONFIG_PATH}, analyzer {m.cfg["host"]}')
-    # Replace whatever state file the last run (or another computer) left:
+    # Replace any state file left by the last run or another computer:
     # nothing is known about the analyzer until it answers.
     m._write_state('connecting')
     while _running:

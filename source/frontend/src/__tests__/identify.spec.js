@@ -1,3 +1,4 @@
+// Tests for utils/identify.js (signal identification) and utils/compare.js (trace compare).
 import { describe, it, expect } from 'vitest'
 import { identifySignal, signalWidth, formatBw } from '@/utils/identify'
 import { resampleTo, biggestChanges, overlaps } from '@/utils/compare'

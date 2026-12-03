@@ -1,7 +1,10 @@
 <script setup>
-// Channel power, occupied bandwidth and ACPR of one channel, measured with a
-// dedicated sweep (manual RBW so the integration is exact). The unit's own
-// ACE band power for the same carrier is shown alongside as a cross-check.
+// Measure tab of the Analysis Tools page: channel power, occupied bandwidth
+// and ACPR of one channel, from a dedicated sweep (manual RBW so the
+// integration is exact). The unit's own ACE band power for the same carrier is
+// shown as a cross-check. Prop `initial` {lo, hi} (from a link) starts a
+// measurement at once. Uses analysisStore.runJob('measure'); form saved in
+// localStorage. No events.
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import TracePlot from './TracePlot.vue'
 import { useAnalysisStore } from '@/stores/analysisStore'
@@ -20,7 +23,7 @@ function load() {
 }
 const f = ref(load())
 watch(f, (v) => { try { localStorage.setItem(KEY, JSON.stringify(v)) } catch { /* not remembered */ } }, { deep: true })
-// Arriving with a band (Waterfall "Measure", a carrier row): measure it at once.
+// Band passed in (Waterfall "Measure" or a carrier row): measure it at once.
 watch(() => props.initial, (v) => {
 	if (v?.lo == null) return
 	f.value.lo = String(v.lo)

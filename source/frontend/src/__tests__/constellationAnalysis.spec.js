@@ -1,3 +1,4 @@
+// Tests for utils/constellationAnalysis.js (MER/EVM, modulation detection, diagnosis).
 import { describe, it, expect } from 'vitest'
 import {
 	analyseConstellation, detectModulation, diagnose, ebN0, idealConstellation, parseModcod, requiredEsN0,

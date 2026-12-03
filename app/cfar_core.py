@@ -1,24 +1,25 @@
 """CFAR (constant false alarm rate) signal detection on one sweep.
 
-For every bin, the noise is estimated from the bins around it -- a window of
-``ref_bins`` on each side, skipping ``guard_bins`` next to the bin so a wide
-signal's own skirts don't count as noise -- and the bin is a detection when it
-is ``margin_db`` above that local noise. The threshold follows the local noise
-floor, so the false-alarm rate stays the same in a quiet band and a noisy one,
-and nothing has to be learned first.
+Pure numpy, no I/O. Called by spectrum_monitor.py on each analysed sweep; the
+settings come from the 'cfar' block of spectrum.json.
 
-  os  ordered statistic, greatest-of: the noise is a percentile (default 25th)
-      of each side's reference cells, taking the higher side. A strong
-      neighbour or a wide carrier filling part of the window doesn't lift it,
-      so weak signals next to strong ones and the middle of wide carriers are
-      still found; taking the higher side stops false alarms along a step in
-      the noise floor. Default.
-  ca  cell averaging: the mean power (linear) of the reference cells. The
-      textbook detector; best on flat noise, masked by strong neighbours.
+Each bin's noise is estimated from the bins around it (``ref_bins`` per side,
+skipping ``guard_bins`` next to the bin so a wide signal's own skirts don't
+count). A bin is a detection when it is ``margin_db`` above that local noise.
+The threshold follows the noise floor, so the false-alarm rate is the same in
+quiet and noisy bands, and nothing has to be learned first.
 
-The 7881SA's trace is log-detected and averaged, not the exponential noise the
-textbook CA-CFAR false-alarm formula assumes, so the sensitivity is set as a dB
-margin above the local noise rather than a probability.
+  os  ordered statistic, greatest-of (default): noise is a percentile (default
+      25th) of each side's reference cells, taking the higher side. Strong
+      neighbours or wide carriers in the window don't lift it, so weak signals
+      beside strong ones and the middle of wide carriers are still found. The
+      higher side stops false alarms along a step in the noise floor.
+  ca  cell averaging: mean linear power of the reference cells. Best on flat
+      noise; masked by strong neighbours.
+
+The 7881SA trace is log-detected and averaged, not the exponential noise the
+textbook CA-CFAR false-alarm formula assumes, so sensitivity is a dB margin
+rather than a probability.
 
 Detected bins are grouped into signals (gaps up to ``merge_gap_bins`` bridged):
 centre, width, peak and SNR (peak over the local noise there).
@@ -110,9 +111,8 @@ def noise_estimate(power, s):
     cells = _reference(power, ref, guard)
     if s['method'] == 'ca':
         return (10 * np.log10(np.mean(np.power(10.0, cells / 10.0), axis=1))).astype(np.float32)
-    # Greatest-of the two sides: at a step in the noise floor, the side on the
-    # lower floor would pull a pooled estimate down and the high side would
-    # false-alarm along the edge.
+    # Greatest-of the two sides: at a noise-floor step a pooled estimate would
+    # drop and the high side would false-alarm along the edge.
     left = np.percentile(cells[:, :ref], s['percentile'], axis=1)
     right = np.percentile(cells[:, ref:], s['percentile'], axis=1)
     return np.maximum(left, right).astype(np.float32)
@@ -147,7 +147,7 @@ def group(hits, gap):
 
 
 def widen(hits, gap):
-    """The hit mask with bridged gaps filled (what ``group`` treats as one signal)."""
+    """Hit mask with bridged gaps filled (what ``group`` treats as one signal)."""
     out = hits.copy()
     for lo, hi in group(hits, gap):
         out[lo:hi + 1] = True
@@ -157,7 +157,7 @@ def widen(hits, gap):
 def signals(power, start_hz, delta_hz, s, ignore=None, baseline_threshold=None):
     """CFAR signals in one sweep, strongest first.
 
-    ``baseline_threshold`` (the anomaly detector's per-bin alarm level), when
+    ``baseline_threshold`` (the anomaly detector's per-bin alarm level), if
     given, marks each signal as new (above it somewhere) or known.
     """
     power = np.asarray(power, dtype=np.float32)

@@ -1,8 +1,8 @@
-"""Blind scan for the 7881SA -- find every carrier in a band and demodulate it.
+"""Blind scan for the 7881SA: find every carrier in a band and demodulate it.
 
-Pure logic; ``spectrum_monitor.py`` makes the analyzer calls one at a time,
-interleaved with monitoring sweeps (each demodulator call holds the analyzer
-~4.5 s, like the signal analyzer and Carrier watch).
+Pure state-machine logic (the ``Scan`` class). ``spectrum_monitor.py`` makes
+the analyzer calls one at a time, interleaved with monitoring sweeps (each
+demodulator call holds the analyzer ~4.5 s).
 
   find        the band is split into analyzer spans of up to 200 MHz,
               overlapping by 70 MHz so a carrier up to ~60 MHz wide
@@ -11,16 +11,14 @@ interleaved with monitoring sweeps (each demodulator call holds the analyzer
               plus one sweep for the page's plot. Carriers cut by a span edge
               are left to the neighbouring span; duplicates are merged.
   demodulate  each carrier in turn: symbol rate estimated from its ACE width
-              (width / (1 + roll-off)), then tried as DVB-S2 (roll-off 20%)
-              and DVB-S (35%), in the order chosen. Once locked, the unit's
-              own symbol-rate and frequency error estimates are applied and
-              the carrier analysed again (refine), which tightens the
-              constellation.
+              (width / (1 + roll-off)), tried as DVB-S2 (roll-off 20%) and
+              DVB-S (35%) in the chosen order. Once locked, the unit's own
+              symbol-rate and frequency error estimates are applied and the
+              carrier is analysed again (refine) to tighten the constellation.
 
-"Locked" needs more than the unit's lock flag: it reports lock on plain
-noise at ~4.4 dB SNR, so a lock counts only with SNR >= NOISE_SNR_DB and a
-frequency error inside a quarter of the symbol rate. The page also measures
-MER from the kept symbols.
+"Locked" needs more than the unit's lock flag (it reports lock on plain noise
+at ~4.4 dB SNR): SNR >= NOISE_SNR_DB and frequency error under a quarter of
+the symbol rate. The page also measures MER from the kept symbols.
 
 Contract (files in SPECTRUM_DIR):
   blindscan_command.json   start/stop -- written by server.py

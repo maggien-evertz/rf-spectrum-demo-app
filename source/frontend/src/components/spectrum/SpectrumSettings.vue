@@ -1,12 +1,12 @@
 <script setup>
-// Edits spectrum.json through the server. The form works on a local draft that
-// is (re)seeded from the store only when the panel opens, so the 2 s status
-// poll never overwrites a half-typed value.
+// Settings form for spectrum.json, saved through the server. Props: open,
+// inline (a section of the Settings page: always open, no close button).
+// Emits 'close' and 'saved'. Uses spectrumStore (config, saveConfig,
+// fetchNetwork). The form edits a local draft, seeded from the store only when
+// the panel opens, so the 2 s status poll never overwrites typed values.
 import { computed, ref, watch } from 'vue'
 import { useSpectrumStore } from '@/stores/spectrumStore'
 
-// inline: shown as a section of the Settings page (always open, no close
-// button; incident priority and site name live in its Incidents section).
 const props = defineProps({ open: { type: Boolean, default: false }, inline: { type: Boolean, default: false } })
 const emit = defineEmits(['close', 'saved'])
 
@@ -38,9 +38,8 @@ function seed() {
 }
 
 // Two different addresses: "Connect to" is where this app looks for the unit
-// (a fresh install on another site has to be pointed at its own analyzer);
-// the box below changes the unit's OWN IP, after which the server points
-// "Connect to" at the new address by itself.
+// (a new install must be pointed at its analyzer). The box below changes the
+// unit's OWN IP; the server then updates "Connect to" itself.
 const connectBusy = ref(false)
 
 async function connect() {
@@ -82,7 +81,7 @@ async function loadNetwork() {
 	}
 }
 
-// Seeded when the panel opens (or, inline, as soon as the config arrives).
+// Seed on open (inline: as soon as the config arrives).
 const active = computed(() => props.open || props.inline)
 watch([active, () => !!store.config], ([on, has], old) => {
 	if (!on || !has) return

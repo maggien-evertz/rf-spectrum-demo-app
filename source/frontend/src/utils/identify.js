@@ -1,11 +1,9 @@
-// Signal identification hints: a best guess at what a signal is from where it
-// sits, how wide it is and how it behaves. Heuristic -- it names the usual
-// occupant of a band with a matching bandwidth, which is right far more often
-// than not in North America, but it is a hint for the operator, not proof.
+// Signal identification hints: a best guess at what a signal is from its
+// frequency, width and behaviour. Heuristic: it names the usual occupant of a
+// band with a matching bandwidth (North America), a hint for the operator, not proof.
 
 // Each rule: band (MHz), typical occupied bandwidth range (MHz), optional
-// behaviour, and what to call it. Narrower bands come first: the first rule
-// that fits wins when two overlap.
+// behaviour, and a name. Narrower bands come first; the first fit wins on overlap.
 export const SIGNAL_RULES = [
 	{ lo: 1089, hi: 1091, bw: [0.5, 3.5], name: 'ADS-B / Mode S (aircraft transponders)', bursty: true },
 	{ lo: 1030, hi: 1030.5, bw: [0.5, 3.5], name: 'SSR interrogator (radar)' , bursty: true },

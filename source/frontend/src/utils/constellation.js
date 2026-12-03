@@ -9,8 +9,8 @@ export function decodeIq(flat) {
 
 /**
  * Plot half-width that fits the constellation: the 99.5th percentile of
- * max(|i|, |q|) across the batches, plus a margin. A percentile, not the max,
- * so one wild symbol can't shrink everything else to a dot.
+ * max(|i|, |q|) across the batches, plus a margin. A percentile rather than the
+ * max, so one wild symbol can't shrink the rest to a dot.
  */
 export function plotScale(batches, margin = 1.15) {
 	const mags = []
@@ -75,8 +75,8 @@ export function formatFreqError(hz) {
 
 /**
  * How much to trust a result. The unit reports lock even on plain noise
- * (seen live: ~4.4 dB "SNR" with no carrier), so lock alone means nothing;
- * a steady SNR well clear of that is what a real demodulation looks like.
+ * (~4.4 dB "SNR" with no carrier), so lock alone means nothing; a steady SNR
+ * well clear of that indicates a real demodulation.
  */
 export function signalQuality(latest, series = []) {
 	if (!latest || latest.snr_db == null) return { tone: 'muted', text: 'No result yet' }

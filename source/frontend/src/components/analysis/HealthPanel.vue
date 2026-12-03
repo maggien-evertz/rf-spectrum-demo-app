@@ -1,6 +1,8 @@
 <script setup>
-// The analyzer's own health, read by the monitor once a minute (getStatus):
-// temperatures, supply voltages, reference clock, time sync, licence.
+// Health tab of the Analysis Tools page: the analyzer's temperatures, supply
+// voltages, reference clock, time sync and licence. The monitor reads them once
+// a minute (getStatus); this panel fetches analysisStore.getHealth every 15 s.
+// No props or events.
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useAnalysisStore } from '@/stores/analysisStore'
 import { usePrefsStore } from '@/stores/prefsStore'

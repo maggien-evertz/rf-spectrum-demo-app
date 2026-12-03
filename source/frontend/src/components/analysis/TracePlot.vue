@@ -1,7 +1,8 @@
 <script setup>
-// A small canvas spectrum plot for the analysis tools: any number of traces
-// ({start_mhz, step_mhz, dbm[]}), shaded frequency regions, limit polylines
-// and a hover readout. Drag to select a range (emits 'select').
+// Small canvas spectrum plot shared by the Analysis Tools panels: any number of
+// traces ({start_mhz, step_mhz, dbm[]}), shaded frequency regions, limit
+// polylines, markers and a hover readout. Props below; with `selectable`, a
+// drag emits 'select' {lo, hi}. No stores or API calls.
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { niceTicks, formatMhz } from '@/utils/waterfall'
 

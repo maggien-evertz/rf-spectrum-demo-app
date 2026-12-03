@@ -1,5 +1,7 @@
 <script setup>
-// Small I/Q scatter for table rows (blind scan). Scaled to the bulk of the points.
+// Small I/Q scatter for table rows (used by BlindScanPanel). Props: iq
+// (interleaved I,Q), size (px), color. Scaled to the bulk of the points. No
+// events, stores or API calls.
 import { onMounted, ref, watch } from 'vue'
 import { plotScale } from '@/utils/constellation'
 

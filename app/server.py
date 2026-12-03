@@ -1,15 +1,17 @@
-"""RF Spectrum Monitor -- standalone web server.
+"""RF Spectrum Monitor: standalone Flask web server.
 
-One process serves the web pages and a small JSON API, and starts
-spectrum_monitor.py as a child: the one process that drives the 7881SA.
-Everything is kept in ..\\data as JSON files (the same contract the monitor
-already uses), so stopping and starting loses nothing.
+Serves the web pages (app/web) and a JSON API, and starts spectrum_monitor.py
+as a child, the only process that drives the 7881SA. The two talk through JSON
+files in ..\\data (SPECTRUM_DIR): this server writes command/request files and
+reads the monitor's state files; the monitor posts incidents and test results
+back over HTTP with X-Spectrum-Token. State lives in those files, so restarts
+lose nothing.
 
     START.bat                    (portable Python, opens the browser)
     python server.py [--port N] [--no-browser]
 
-No login: anyone who can reach the port can use it. Bind address and port can
-be set with RF_DEMO_HOST / RF_DEMO_PORT, or --host / --port.
+No login: anyone who can reach the port can use it. Bind address and port:
+RF_DEMO_HOST / RF_DEMO_PORT, or --host / --port.
 """
 import argparse
 import atexit
@@ -43,12 +45,10 @@ def _computer_id():
 
 
 def _fresh_start_if_moved():
-    """The folder copied to another computer starts like a fresh install: the
-    data\\ it brought (incidents, events, baseline, recordings, test results,
-    settings) is moved aside to data_archive\\<old computer>-<time>\\ -- not
-    deleted -- and the shipped defaults are used. data\\computer.json records
-    which computer the data belongs to; data without it (from before this
-    check existed) is adopted by the computer that first runs this version."""
+    """A folder copied to another computer starts fresh: its data\\ is moved
+    (not deleted) to data_archive\\<old computer>-<time>\\ and the shipped
+    defaults are used. data\\computer.json records the owning computer; data
+    without it is adopted by the first computer to run."""
     import json
     import platform
     import re
@@ -75,15 +75,14 @@ def _fresh_start_if_moved():
 
 
 _fresh_start_if_moved()
-# First run (or after deleting data\ to reset): start from the shipped settings
-# and presets rather than empty ones.
+# First run (or data\ deleted): seed the shipped settings and presets.
 for _name in ('spectrum.json', 'rftest_profiles.json'):
     _src, _dst = os.path.join(DEFAULTS_DIR, _name), os.path.join(DATA_DIR, _name)
     if os.path.isfile(_src) and not os.path.exists(_dst):
         import shutil
         shutil.copyfile(_src, _dst)
-# The core modules resolve every file path from SPECTRUM_DIR at import time,
-# and the monitor child inherits it, so both sides agree on the same folder.
+# Core modules resolve file paths from SPECTRUM_DIR at import time; the monitor
+# child inherits it, so both use the same folder.
 os.environ['SPECTRUM_DIR'] = DATA_DIR
 
 from flask import Flask, Response, jsonify, request, send_from_directory  # noqa: E402
@@ -112,8 +111,7 @@ _lock = threading.Lock()
 
 
 def _who():
-    """Shown wherever the eVISR version showed a username (focus/analyzer
-    'set by', test 'requested by'): there is no login here, so the address."""
+    """Requester label for 'set by' / 'requested by' fields: no login, so the client address."""
     addr = request.remote_addr or ''
     return 'this PC' if addr in ('127.0.0.1', '::1') else addr
 
@@ -128,8 +126,8 @@ _json_cache = {}
 
 
 def _cached_json(path):
-    """A monitor-written file, re-parsed only when it changes (pages poll it
-    several times a second). Callers must not mutate the result."""
+    """A monitor-written file, re-parsed only when it changes (pages poll often).
+    Callers must not mutate the result."""
     try:
         st = os.stat(path)
     except OSError:
@@ -147,8 +145,7 @@ def _cached_json(path):
 def _monitor_online(cfg, state):
     if not isinstance(state, dict) or state.get('status') in (None, 'stopped'):
         return False
-    # The monitor rewrites its state every sweep (or every backoff, at most
-    # 30 s apart while the analyzer is unreachable).
+    # The monitor rewrites its state every sweep (every backoff, <= 30 s, while the analyzer is unreachable).
     age = time.time() - float(state.get('updated_epoch') or 0)
     return age < max(45.0, float(cfg['scan']['interval_s']) * 5)
 
@@ -1357,9 +1354,8 @@ _job = None
 
 
 def _end_with_this_process(proc):
-    """Put the monitor in a Windows job object that is killed when this
-    process ends, so it can never outlive the server (e.g. the server ended
-    from Task Manager) and keep the analyzer and the monitor lock."""
+    """Put the monitor in a Windows job object killed when this process ends, so
+    it can't outlive the server (e.g. ended from Task Manager) and hold the analyzer and its lock."""
     global _job
     if os.name != 'nt':
         return
@@ -1406,9 +1402,8 @@ def _start_monitor():
     monitor is already writing fresh state: two monitors on one analyzer each
     run at half speed."""
     try:
-        # The monitor's lock, not the state file's age: after the window is
-        # closed the state still looks fresh for a minute, and a quick restart
-        # used to skip the monitor ("already running elsewhere").
+        # Use the monitor's lock, not the state file's age: after the window closes
+        # the state looks fresh for a minute, which would wrongly skip a quick restart.
         if spectrum_core.monitor_running():
             print('Spectrum monitor: already running elsewhere, not starting another')
             return None
@@ -1421,8 +1416,7 @@ def _start_monitor():
     def _stop():
         if proc.poll() is not None:
             return
-        # Ctrl+C reaches the monitor too (same console) and it exits after its
-        # current sweep; only force it if it doesn't.
+        # Ctrl+C reaches the monitor too (same console); it exits after its current sweep. Force only if it doesn't.
         try:
             proc.wait(timeout=5)
         except subprocess.TimeoutExpired:

@@ -1,3 +1,4 @@
+// Routes for the app's pages; each page is lazy-loaded. '/' redirects to /spectrum.
 import { createRouter, createWebHistory } from 'vue-router'
 
 const router = createRouter({

@@ -1,7 +1,9 @@
 <script setup>
-// Analyzer lab: one band swept alternately with two sets of analyzer
-// settings (A and B), live, so the effect of RBW, detector, attenuation,
-// averaging and optimization is visible side by side.
+// Lab tab of the Analysis Tools page: one band swept alternately with two sets
+// of analyzer settings (A and B), live, so the effect of RBW, detector,
+// attenuation, averaging and optimization shows side by side. Uses
+// analysisStore (setLab, getLab polled every 300 ms, keepLab every 10 s so the
+// request stays alive, stopLab). Settings are saved in localStorage. No events.
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import TracePlot from './TracePlot.vue'
 import { useAnalysisStore } from '@/stores/analysisStore'
@@ -75,7 +77,7 @@ async function refresh() {
 		error.value = e.message
 	}
 }
-// A lab already running (another tab, another operator): show its settings.
+// A lab already running elsewhere (another tab or operator): show its settings.
 function fromParams(p) {
 	const toSide = (s) => ({ detector: s.detector || 'Normal', averages: s.averages ?? 3, optimization: s.optimization || 'Speed',
 		rbwMode: s.rbw_khz ? 'manual' : 'auto', rbw: s.rbw_khz || 30, attMode: s.attenuation_db != null ? 'manual' : 'auto', att: s.attenuation_db ?? 10 })

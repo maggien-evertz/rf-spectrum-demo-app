@@ -1,4 +1,6 @@
 <script setup>
+// Dashboard stat tile: icon, title and value. Props in (title, value, size,
+// iconName, iconList); no events, stores or API calls.
 
 const props = defineProps({
 	title: {type: String, required: true},
@@ -35,14 +37,12 @@ if (props.iconList) iconProps.name = props.iconList;
 .metric {
 	display: flex;
 	flex: 1 1 auto;
-	/* max-width: 400px; */
 	flex-direction: column;
 	--metric-scale: 1;
 	justify-content: space-between;
 	align-items: center;
 	padding: 0.6rem;
 	gap: 0.5rem;
-	/* border-radius: 8px; */
 	background: #2a2a2a;
 	box-shadow: 0 2px 8px 0 rgba(0, 0, 0, 0.09);
 	border: 3px solid #383838;
@@ -57,7 +57,6 @@ if (props.iconList) iconProps.name = props.iconList;
 }
 
 .metric-subtitle {
-	/* min-width: none; */
 	min-height: auto;
 	color: #c8cbcf;
 	width: 100%;
@@ -71,7 +70,6 @@ if (props.iconList) iconProps.name = props.iconList;
 }
 
 .metric-title {
-	/* font-size: clamp(0.6rem, 1.2vw, 1em); */
 	font-size: calc(1rem * var(--metric-scale));
 	line-height: 1;
 	margin: 0;

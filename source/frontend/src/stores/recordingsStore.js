@@ -1,3 +1,6 @@
+// Band recordings (/api/recordings): the library, the running recording and the
+// start/stop commands. spectrum_monitor.py does the sweeping, so a recording
+// continues with the page closed. The player fetches playback rows itself.
 import { ref } from 'vue'
 import { defineStore } from 'pinia'
 
@@ -20,9 +23,6 @@ async function request(path, { method = 'GET', body } = {}) {
 	return data
 }
 
-// Band recordings: the library, the one running recording (spectrum_monitor.py
-// does the sweeping, so it carries on with this page closed) and the
-// start/stop commands. Row data for playback is fetched by the player itself.
 export const useRecordingsStore = defineStore('recordings', () => {
 	const recordings = ref([])
 	const active = ref(null)

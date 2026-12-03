@@ -1,10 +1,13 @@
 <script setup>
+// Slide-out navigation menu used by the app shell. Links are listed below;
+// Incidents shows a badge from incidentsStore. Open state is uiStore.menuActive;
+// a click outside closes it. No props or events.
 import { useRoute } from 'vue-router';
 import { useUiStore } from '@/stores/uiStore'
 import { useIncidentsStore } from '@/stores/incidentsStore'
 import { ref, onMounted, onBeforeUnmount } from "vue";
 
-const ui = useUiStore();	// Keeps track of the menuActive state
+const ui = useUiStore();
 const incidents = useIncidentsStore();
 const sideMenuRef = ref(null);
 const route = useRoute();
@@ -20,7 +23,6 @@ const links = [
 ];
 
 function handleOutsideClick(event) {
-	// Close the menu if the user clicks outside of it
 	if (!ui.menuActive) return
 	if (sideMenuRef.value && !sideMenuRef.value.contains(event.target)) {
 		ui.closeMenu();
@@ -131,7 +133,6 @@ onBeforeUnmount(() => {
     height: 100vh;
     padding: 0.25rem;
     backdrop-filter: blur(18px);
-    /* background-color: rgba(25, 25, 25, 0.3); */
 		background: var(--color-bg-sunken);
   }
   .side-menu.menu-active {
@@ -181,7 +182,6 @@ onBeforeUnmount(() => {
 		align-items: center;
 		justify-content: flex-start;
 		gap: 0.5rem;
-		/* letter-spacing: 0.025em; */
 		text-decoration: none;
 		border: 1px solid transparent;
 		width: 100%;
@@ -245,7 +245,7 @@ onBeforeUnmount(() => {
     display: none;
   }
 	
-	/* Overlay mode only when active at 1240px */
+	/* Overlay mode at 1240px and below */
 	@media (max-width: 1240px) {
 		.side-menu.menu-active {
 			background: rgba(32, 32, 32, 0.95);
@@ -268,7 +268,6 @@ onBeforeUnmount(() => {
       min-height: 55px;
       flex-direction: row;
       border-right: none;
-			/* background: var(--color-bg-base); */
       border-bottom: 2px solid #383838;
       left: 0;
       top: 0;
@@ -320,7 +319,7 @@ onBeforeUnmount(() => {
       margin-top: 0.75rem;
     }
 		
-		/* Larger touch-friendly menu items on mobile */
+		/* Larger touch targets on mobile */
 		.side-menu.menu-active .menu-link {
 			padding: 12px 16px;
 			font-size: 1.15rem;
@@ -343,7 +342,7 @@ onBeforeUnmount(() => {
   }
 	
 	@media (max-width: 576px) {
-		/* Even larger on smaller screens */
+		/* Larger still on small screens */
 		.side-menu.menu-active .menu-link {
 			padding: 14px 18px;
 			font-size: 1.25rem;
@@ -372,7 +371,7 @@ onBeforeUnmount(() => {
 	}
 	
 	@media (max-width: 390px) {
-		/* Maximum touch target size for very small screens */
+		/* Largest targets on very small screens */
 		.side-menu.menu-active .menu-link {
 			padding: 16px 20px;
 			font-size: 1.3rem;

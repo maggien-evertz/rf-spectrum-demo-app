@@ -1,16 +1,16 @@
-"""Analysis tools for the 7881SA -- shared core.
+"""Analysis tools for the 7881SA, shared core.
 
-Everything here is pure (numpy + JSON files); ``spectrum_monitor.py`` runs the
-sweeps, ``server.py`` validates input and serves results.
+Pure logic (numpy + JSON files). ``spectrum_monitor.py`` runs the sweeps;
+``server.py`` validates input and serves results.
 
   measurement jobs   one-off requests the monitor runs between sweeps:
                      channel power / occupied bandwidth / ACPR ("measure"),
                      the unit's Automatic Carrier Extraction ("ace"), and
-                     learning a limit mask from the band as it is ("mask_learn").
+                     learning a limit mask from the band ("mask_learn").
   lab                two analyzer setting sets (detector, RBW, attenuation,
-                     averages, optimization) swept alternately on one span, so
-                     the page can show what each setting does. Keep-alive like
-                     the waterfall focus.
+                     averages, optimization) swept alternately on one span, to
+                     show what each setting does. Keep-alive like the
+                     waterfall focus.
   occupancy          per-frequency "busy" counts by hour of day and by date,
                      accumulated from the monitoring sweeps.
   masks              limit lines over a band, checked with their own sweeps;
@@ -20,9 +20,9 @@ sweeps, ``server.py`` validates input and serves results.
   health             the unit's getStatus distilled (temperatures, voltages,
                      clock, time sync, licence).
 
-Settings the unit accepts, read from its web GUI's JSON schema and checked on
-the unit (2026-11-27): detectorMode Normal|Peak; client.rbwMode Manual with
-rbw 1 Hz-15 MHz (Auto ties RBW to span/points); attenuation 0-45 dB with
+Settings the unit accepts (from its web GUI's JSON schema, checked on the unit
+2026-11-27): detectorMode Normal|Peak; client.rbwMode Manual with rbw
+1 Hz-15 MHz (Auto ties RBW to span/points); attenuation 0-45 dB with
 autoAttenuation false (it clamps above 45); numAverages >= 1; optimization
 Speed|Spurious. The licence reports one RF switch port, so cross-pol and
 multi-input features are not offered.
@@ -559,11 +559,10 @@ class Occupancy:
     """Busy counts per frequency column by local hour of day and by date.
 
     A column is busy in a sweep when any bin in it is OCC_MARGIN_DB over the
-    learned baseline median -- the same baseline detection uses, so a steady
-    licensed carrier that was there while learning counts as busy only when
-    it rises above its normal level. ``busy_abs`` additionally counts bins
-    above the absolute threshold given (the baseline's noise floor + margin),
-    which shows every emission, normal or not."""
+    learned baseline median (the baseline detection uses), so a steady carrier
+    present while learning counts as busy only above its normal level.
+    ``busy_abs`` also counts bins above the given absolute threshold (noise
+    floor + margin), which shows every emission, normal or not."""
 
     def __init__(self, path=OCCUPANCY_PATH):
         self.path = path

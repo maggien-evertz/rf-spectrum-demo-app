@@ -4,10 +4,11 @@ import { useRoute } from 'vue-router'
 import SideMenu from '@/components/SideMenu.vue'
 import { useIncidentsStore } from '@/stores/incidentsStore'
 
-// Polled app-wide so the side menu's badge counts new incidents on every page.
+// Root layout: side menu plus the routed page. Incidents are polled app-wide so
+// the menu badge counts new incidents on every page.
 useIncidentsStore().startPolling()
 const route = useRoute()
-// The wall display takes the whole screen.
+// The wall display is full-screen (no menu).
 const bare = computed(() => !!route.meta.bare)
 </script>
 

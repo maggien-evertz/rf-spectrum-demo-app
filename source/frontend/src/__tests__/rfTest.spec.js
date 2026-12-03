@@ -1,3 +1,4 @@
+// Tests for utils/rfTest.js (formatting, input safety, CSV, report) and the RF test store.
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { setActivePinia, createPinia } from 'pinia'
 import {

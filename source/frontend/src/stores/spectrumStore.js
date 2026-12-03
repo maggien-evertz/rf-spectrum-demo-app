@@ -1,16 +1,16 @@
+// RF spectrum page's view of spectrum_monitor.py (/api/spectrum). The monitor
+// writes a state file each sweep and the server hands it over, so polling is
+// cheap. Each poll is scheduled from the tail of the last one, never setInterval
+// (CLAUDE.md invariant 5). Also holds analyzer config and IP settings.
 import { ref, computed } from 'vue'
 import { defineStore } from 'pinia'
 
 const BASE = '/api/spectrum'
 
-// The RF spectrum page's window onto spectrum_monitor.py. The monitor writes a
-// state file each sweep and the server just hands it over, so polling here is
-// cheap -- but it still follows the app-wide rule of scheduling the next poll
-// from the tail of the last one, never setInterval (see CLAUDE.md invariant 5).
 export const useSpectrumStore = defineStore('spectrum', () => {
 	const rawState = ref(null)
 	// Chart lines (baseline, alarm threshold, CFAR) arrive only when they change;
-	// they are merged back into state.trace so pages read them as before.
+	// they are merged back into state.trace.
 	const lines = ref({ base: null, cfar: null })
 	const config = ref(null)
 	const monitorOnline = ref(false)
@@ -40,8 +40,8 @@ export const useSpectrumStore = defineStore('spectrum', () => {
 
 	async function fetchStatus() {
 		try {
-			// `since`: the server leaves the ~70 KB state out when the monitor
-			// hasn't written a newer one -- most polls, at several per second.
+			// `since`: the server omits the ~70 KB state when the monitor hasn't
+			// written a newer one (most polls, several per second).
 			const since = rawState.value?.updated_epoch
 			const q = new URLSearchParams()
 			if (since != null) q.set('since', since)

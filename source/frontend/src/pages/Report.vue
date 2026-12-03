@@ -1,6 +1,7 @@
 <script setup>
-// Shift report: everything that happened in a period on one printable page
-// (browser Print -> Save as PDF).
+// Shift report: everything in a chosen period on one printable page (browser
+// Print -> Save as PDF). Data comes from analysisStore (/api). The period is
+// saved in localStorage (rfdemo.report.period).
 import { computed, onMounted, ref, watch } from 'vue'
 import DashboardContent from '@/components/dashboard/DashboardContent.vue'
 import { useAnalysisStore } from '@/stores/analysisStore'
@@ -14,7 +15,6 @@ const api = useAnalysisStore()
 const prefs = usePrefsStore()
 
 const PERIODS = [{ h: 8, label: 'Last 8 hours' }, { h: 12, label: 'Last 12 hours' }, { h: 24, label: 'Last 24 hours' }, { h: 168, label: 'Last 7 days' }]
-// The chosen period is remembered per browser.
 const REP_KEY = 'rfdemo.report.period'
 const repSaved = (() => { try { return JSON.parse(localStorage.getItem(REP_KEY) || '{}') || {} } catch { return {} } })()
 const hours = ref([8, 12, 24, 168].includes(repSaved.hours) ? repSaved.hours : 12)
@@ -247,7 +247,7 @@ section p { margin: 0.2rem 0; color: var(--color-text-secondary); font-size: 0.9
 </style>
 
 <style>
-/* Print: just the sheet, black on white, every row. */
+/* Print: sheet only, black on white, all rows. */
 @media print {
 	.side-menu, .no-print, .dashboard-header, header.dash-header { display: none !important; }
 	html, body, #app, .dashboard-layout, main, .wrapper, .dashboard-container, .report-page {

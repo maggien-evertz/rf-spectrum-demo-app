@@ -1,9 +1,7 @@
-/* Shared look for the tool pages (Analysis, Band Recorder, Report, Wall). Everything is
-   under .tools so it never leaks into the older pages, which style their
-   own controls. */
+/* Shared look for the tool pages (Analysis, Band Recorder, Report, Wall).
+   Everything is under .tools so it doesn't leak into older pages. */
 
-/* Panels match the eVISR pages (RF Spectrum, Equipment Test): square 2px
-   border, dark gradient, and a muted uppercase header strip. */
+/* Panels match the eVISR pages: square 2px border, dark gradient, muted uppercase header strip. */
 .tools .card {
 	background: linear-gradient(180deg, rgb(25, 25, 25) 0%, rgb(20, 20, 20) 100%);
 	border: 2px solid #383838;

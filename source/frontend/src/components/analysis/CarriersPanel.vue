@@ -1,7 +1,9 @@
 <script setup>
-// Carrier finder (the unit's Automatic Carrier Extraction) and carrier watch
-// (DVB-S/S2 carriers checked in turn with the demodulator, SNR history,
-// incident when SNR drops or lock is lost).
+// Carriers tab of the Analysis Tools page: a carrier finder (the unit's
+// Automatic Carrier Extraction) and a carrier watch (DVB-S/S2 carriers checked
+// in turn with the demodulator, SNR history, incident when SNR drops or lock
+// is lost). Emits 'measure' {lo, hi}. Uses analysisStore (ACE job, watch list
+// get/save) and prefsStore. The finder form is saved in localStorage.
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import TracePlot from './TracePlot.vue'

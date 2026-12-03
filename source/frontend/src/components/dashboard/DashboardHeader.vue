@@ -1,4 +1,7 @@
 <script setup>
+// Page title bar with a toolbar slot, used by DashboardContent. Prop `title`;
+// on narrow screens (<857 px) the title teleports into the side menu
+// (#mobile-page-title). No stores or API calls.
 import { ref, onMounted, onUnmounted } from 'vue';
 
 const props = defineProps({
@@ -7,12 +10,9 @@ const props = defineProps({
 
 const isMobile = ref(false);
 const headerRef = ref(null);
-// Measured distance from the very top of the page down to the header's own
-// bottom edge (where the blue stripe sits). Drives the fixed-position darker
-// band behind the header -- a plain CSS % is impossible here since the band
-// has to escape dashboard-container's overflow:hidden/padding to reach full
-// page width, and position:fixed positions relative to the viewport, not
-// this component's own box.
+// Page top to the header's bottom edge (the blue stripe). Sizes the fixed
+// band behind the header, which must escape dashboard-container's
+// overflow/padding to reach full width, so a CSS % cannot do it.
 const bandHeight = ref(0);
 
 const checkMobile = () => {
@@ -39,7 +39,6 @@ onUnmounted(() => {
 </script>
 
 <template>
-	<!-- Teleport title to side menu on mobile -->
 	<Teleport to="#mobile-page-title" :disabled="!isMobile">
 		<div class="mobile-header">
 			<h1 class="dashboard-title mobile-title">
@@ -223,7 +222,6 @@ img {
 		padding: 0;
 		margin: 0;
 		margin-top: 0.5rem;
-		/* border-bottom: 1px solid red; */
 	}
   .dashboard-header::after {
     display: none;
@@ -239,10 +237,7 @@ img {
 
 	.mobile-logo {
 		margin-top: 4px;
-		/* margin: 0; */
-		/* padding: 0; */
 		max-height: 35px;
-		/* transform: scale(1); */
 	}
 }
 

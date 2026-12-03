@@ -1,3 +1,8 @@
+// Signal analyzer (constellation) running in spectrum_monitor.py, via /api/spectrum.
+// One analysis takes ~4.5 s on the unit, so a 0.5 s poll shows each promptly;
+// `since` keeps the 4096 I/Q points out of every poll but the first after a new
+// result. The request lapses unless this page keeps renewing it (keepalive), so
+// the analyzer is never left tied up by accident.
 import { ref, shallowRef } from 'vue'
 import { defineStore } from 'pinia'
 import { decodeIq, sameSettings } from '@/utils/constellation'
@@ -7,11 +12,6 @@ const POLL_MS = 500
 const KEEPALIVE_MS = 10000
 export const MAX_BATCHES = 8
 
-// The signal analyzer (constellation) running inside spectrum_monitor.py. One
-// analysis takes ~4.5 s on the unit, so polling every 0.5 s shows each one
-// promptly; `since` keeps the 4096 I/Q points out of every poll but the first
-// after a new result. Like the waterfall focus, the request lapses unless this
-// page keeps renewing it, so nobody leaves the analyzer tied up by accident.
 export const useDemodStore = defineStore('demod', () => {
 	const request = ref(null)
 	const available = ref(true)
@@ -75,8 +75,7 @@ export const useDemodStore = defineStore('demod', () => {
 				batches.value = [...batches.value, { seq: data.latest.seq, iq: decodeIq(data.latest.iq) }].slice(-MAX_BATCHES)
 				lastSeq = data.latest.seq
 			}
-			// The form starts from the running analysis (or the defaults); a
-			// prefill that arrived before the first poll keeps its fields.
+			// Form starts from the running analysis (or defaults); an earlier prefill keeps its fields.
 			const base = data.request?.settings || data.defaults
 			if (base && (!draft.value || Object.keys(base).some((k) => !(k in draft.value)))) {
 				draft.value = { ...base, ...(draft.value || {}) }
@@ -136,7 +135,7 @@ export const useDemodStore = defineStore('demod', () => {
 		const data = await call('demod', { method: 'POST', body: { settings } })
 		lastKeepalive = Date.now()
 		request.value = data.request
-		// Points from other settings don't belong in this picture.
+		// Points from other settings don't belong in this plot.
 		clearPoints()
 		latest.value = null
 		series.value = []

@@ -1,28 +1,26 @@
 """Band recordings for the 7881SA -- shared core.
 
-An operator picks a band (e.g. 902-928 MHz) and records it: the monitor sweeps
-just that span over and over and appends every sweep to a file, and the
-Recordings page replays it later as a moving trace + waterfall.
+An operator picks a band (e.g. 902-928 MHz); the monitor sweeps just that span
+repeatedly and appends each sweep to a file. The Recordings page replays it as
+a moving trace + waterfall.
 
-What gets recorded is the *spectrum* (power against frequency, one row per
-sweep), not audio or raw IQ: the 7881SA's API returns traces, and its
-demodulator only constellation points.
+It records the spectrum (power vs frequency, one row per sweep), not audio or
+IQ: the 7881SA API returns traces, and its demodulator only constellation points.
 
 Files (SPECTRUM_DIR):
-  recording_command.json   start/stop -- written by server.py, read by the monitor
-  recording_state.json     the running recording's live status -- monitor
-  recordings/<id>.json     metadata -- monitor at start and end; server.py
+  recording_command.json   start/stop: written by server.py, read by the monitor
+  recording_state.json     live status of the running recording (monitor)
+  recordings/<id>.json     metadata: monitor at start and end; server.py
                            changes only name/notes (read-modify-write)
-  recordings/<id>.bin      rows, appended by the monitor. One row per sweep:
+  recordings/<id>.bin      rows appended by the monitor. One row per sweep:
                            float64 epoch seconds + int16 x n centi-dBm, little
-                           endian. The row count is the file size // row size,
-                           so a reader never needs the monitor to say how far
-                           it has got, and a torn last row is simply ignored.
+                           endian. Row count = file size // row size, so readers
+                           need no progress info and a torn last row is ignored.
 
-The monitor is the only process that drives the analyzer, so recording sweeps
-are scheduled there (between monitoring sweeps, like focus sweeps). An
-equipment test pre-empts them; a fast recording (interval < SHARE_INTERVAL_S)
-pre-empts the waterfall focus and the signal analyzer; a slow one shares.
+The monitor is the only process that drives the analyzer, so it schedules
+recording sweeps between monitoring sweeps (like focus sweeps). An equipment
+test pre-empts them; a fast recording (interval < SHARE_INTERVAL_S) pre-empts
+the waterfall focus and the signal analyzer; a slow one shares.
 """
 import base64
 import math
@@ -46,9 +44,9 @@ ID_RE = re.compile(r'^rec-\d{8}-\d{6}-[0-9a-f]{4}$')
 POINTS_CHOICES = (501, 1001, 2001)
 DEFAULT_PARAMS = {'points': 1001, 'averages': 3, 'interval_s': 0.0, 'max_minutes': 30}
 MAX_AVERAGES = 10
-MIN_INTERVAL_S = 0.15          # "as fast as possible" still leaves the loop a breath
+MIN_INTERVAL_S = 0.15          # floor, so "as fast as possible" still yields to the loop
 MAX_INTERVAL_S = 3600.0
-SHARE_INTERVAL_S = 5.0         # at least this slow: focus and the signal analyzer keep running
+SHARE_INTERVAL_S = 5.0         # at least this slow: focus and signal analyzer keep running
 MAX_MINUTES = 24 * 60
 MAX_BYTES = 1024 ** 3          # per recording
 MIN_FREE_BYTES = 500 * 1024 ** 2
@@ -218,7 +216,7 @@ class Recorder:
         return True
 
     def _merged_meta(self):
-        # server.py may have renamed it meanwhile: keep its name/notes.
+        # server.py may have renamed it meanwhile; keep its name/notes.
         disk = sc.read_json(meta_path(self.id)) or {}
         out = dict(self.meta)
         for k in ('name', 'notes'):
@@ -313,7 +311,7 @@ def read_times(meta, first=0, count=None):
     try:
         return np.array(mm['t'][first:first + count])
     finally:
-        del mm   # releases the file on Windows, so it can be deleted
+        del mm   # release the file so Windows can delete it
 
 
 def public_meta(meta):

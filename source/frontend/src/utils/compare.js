@@ -1,6 +1,6 @@
-// Trace compare: a frozen reference trace against the live one. The reference
-// can come from another grid (a recording, the focus stream), so it is
-// resampled by frequency onto the row it is compared with.
+// Trace compare: a frozen reference trace against the live one (Waterfall page and
+// recording player). The reference may be on another grid (a recording, the focus
+// stream), so it is resampled by frequency onto the row it is compared with.
 
 /** Reference {startMhz, stepMhz, n, q} -> Uint8Array on `row`'s grid (NaN-free; 0 outside). */
 export function resampleTo(ref, row) {
@@ -24,7 +24,7 @@ export function overlaps(ref, row) {
 
 /**
  * Where the live trace differs most from the reference: runs of columns more
- * than `thresholdDb` above (or below) it, strongest first.
+ * than `thresholdDb` above or below it, strongest first.
  * @returns {Array<{lo, hi, deltaDb, mhz, kind: 'new'|'gone'}>}
  */
 export function biggestChanges(row, refQ, { thresholdDb = 6, stepDb = 0.75, top = 8 } = {}) {
@@ -59,7 +59,7 @@ export function biggestChanges(row, refQ, { thresholdDb = 6, stepDb = 0.75, top 
 
 const REF_KEY = 'rfdemo.compare.reference'
 
-/** The saved reference (shared by the Waterfall page and the recording player). */
+/** The saved reference (localStorage). */
 export function loadReference() {
 	try {
 		const raw = JSON.parse(localStorage.getItem(REF_KEY) || 'null')

@@ -1,3 +1,5 @@
+"""CFAR carrier detection: CW and wide carriers, masking, noise-floor steps. Run: python -m unittest discover tests"""
+import copy
 import unittest
 
 import numpy as np
@@ -103,7 +105,7 @@ class CfarTests(unittest.TestCase):
         self.assertEqual((new['margin_db'], new['method'], new['confirm_anomalies']), (12.0, 'ca', True))
         _, errs = cf.validate_settings({'method': 'x', 'ref_bins': 0}, None)
         self.assertEqual(len(errs), 2)
-        cfg, errs = sc.apply_config_update(sc.load_config('does-not-exist.json'), {'cfar': {'ref_bins': 32}})
+        cfg, errs = sc.apply_config_update(copy.deepcopy(sc.DEFAULT_CONFIG), {'cfar': {'ref_bins': 32}})
         self.assertEqual(errs, [])
         self.assertEqual(cf.settings_of(cfg)['ref_bins'], 32)
 

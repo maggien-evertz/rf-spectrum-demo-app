@@ -1,3 +1,4 @@
+// Vitest config: extends the Vite config, runs unit tests in jsdom.
 import { fileURLToPath } from 'node:url'
 import { mergeConfig, defineConfig, configDefaults } from 'vitest/config'
 import viteConfig from './vite.config'

@@ -1,7 +1,7 @@
-// Constellation analysis of the 7881SA demodulator's symbols ([i0, q0, i1, q1, ...]).
-// Pure maths, no DOM. The unit returns ~4096 symbols per analysis, already
-// carrier- and timing-recovered but with arbitrary scale (and possibly a small
-// residual rotation), so everything here first fits the ideal constellation:
+// Constellation analysis of the 7881SA demodulator's symbols ([i0, q0, i1, q1, ...]);
+// used by the signal analyzer page. Pure maths, no DOM. The unit returns ~4096
+// symbols per analysis, carrier- and timing-recovered but with arbitrary scale
+// (and maybe a small residual rotation), so each is first fitted to the ideal constellation:
 //
 //   1. normalise to unit average power
 //   2. coarse rotation search (the constellations here all have 4-fold symmetry)
@@ -14,9 +14,9 @@
 //   AM/AM and AM/PM), and the link margin against the DVB-S/S2 quasi-error-free
 //   threshold for the configured MODCOD.
 //
-// Decision-directed MER is optimistic at low SNR (symbols decided onto the
-// wrong point count as small errors): plain noise still gives ~4 dB on QPSK,
-// which is why `resolved` needs a per-order minimum.
+// Decision-directed MER is optimistic at low SNR (symbols decided onto the wrong
+// point count as small errors): plain noise gives ~4 dB on QPSK, hence the
+// per-order minimum for `resolved`.
 
 const TAU = Math.PI * 2
 
@@ -293,9 +293,9 @@ export function ebN0(esN0, modcod) {
 /**
  * Which modulation the symbols look like: fit QPSK, 8PSK, 16APSK and 32APSK and
  * take the highest order whose clusters are resolved and whose every ideal
- * point is actually used (at least 30% of an even share). A higher order always
- * fits a little better by MER alone (its rings even contain the QPSK
- * positions), but on a QPSK carrier most of its points stay empty.
+ * point is used (at least 30% of an even share). A higher order always fits a
+ * little better by MER alone (its rings contain the QPSK positions), but on a
+ * QPSK carrier most of its points stay empty.
  */
 export function detectModulation(iq) {
 	const fits = [4, 8, 16, 32].map((o) => ({ order: o, a: analyseConstellation(iq, idealConstellation(o)) })).filter((f) => f.a)

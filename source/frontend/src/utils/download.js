@@ -1,5 +1,5 @@
-// Client-side file downloads and CSV encoding. Exports are assembled from data
-// the browser already holds, so none of this needs a server round trip.
+// Client-side file downloads and CSV encoding for the page exports (results, reports).
+// Built from data the browser already holds, so no server round trip.
 
 /** Trigger a download of in-memory text. */
 export function downloadText(filename, mime, text) {
@@ -19,10 +19,9 @@ export function downloadText(filename, mime, text) {
 
 /** One CSV field.
  *
- *  `guardFormula` is opt-in rather than applied everywhere because a signed
- *  delta legitimately starts with "-". Every numeric column is emitted as a
- *  number for that reason, which leaves the guard free to cover all
- *  operator-supplied text with no collateral. */
+ *  `guardFormula` is opt-in because a signed delta legitimately starts with "-".
+ *  Numeric columns are emitted as numbers, so the guard can cover all
+ *  operator-supplied text. */
 export function csvCell(value, { guardFormula = false } = {}) {
   if (value == null) return '';
   if (typeof value === 'number') return Number.isFinite(value) ? String(value) : '';
@@ -40,8 +39,7 @@ export function toCsv(rows) {
   return rows.map((row) => row.join(',')).join('\r\n');
 }
 
-/** Excel reads a UTF-8 CSV as the local codepage unless it sees a BOM, which
- *  mangles accented operator names. */
+/** Excel reads UTF-8 CSV as the local codepage without a BOM, mangling accented names. */
 export const CSV_BOM = '﻿';
 export const CSV_MIME = 'text/csv;charset=utf-8';
 

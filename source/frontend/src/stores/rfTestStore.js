@@ -1,3 +1,6 @@
+// RF Equipment Test page's view of a test running in spectrum_monitor.py (/api/rftest).
+// Polls fast only while a test is live (the operator is watching prompts like
+// "key up now"), slowly otherwise. Each poll is scheduled from the tail of the previous one.
 import { ref, computed } from 'vue'
 import { defineStore } from 'pinia'
 import { ACTIVE_PHASES } from '@/utils/rfTest'
@@ -6,10 +9,6 @@ const BASE = '/api/rftest'
 const FAST_MS = 700
 const SLOW_MS = 2500
 
-// The RF Equipment Test page's window onto a test running inside
-// spectrum_monitor.py. Polls quickly only while a test is live (the operator
-// is watching prompts like "key up now"), slowly otherwise -- and, like every
-// poller in this app, schedules from the tail of the previous request.
 export const useRfTestStore = defineStore('rfTest', () => {
 	const monitorOnline = ref(false)
 	const analyzerError = ref(null)
@@ -71,7 +70,7 @@ export const useRfTestStore = defineStore('rfTest', () => {
 			pendingResults.value = data.pending_results || 0
 			errored.value = false
 			errorMessage.value = ''
-			// A test that just finished has been (or is about to be) stored.
+			// A just-finished test is (or is about to be) stored.
 			const t = data.test
 			if (t?.mode === 'test' && t.phase === 'done' && t.id !== lastDoneId) {
 				lastDoneId = t.id
@@ -124,9 +123,8 @@ export const useRfTestStore = defineStore('rfTest', () => {
 				method: 'POST',
 				body: { mode, params, equipment, profile_id: profileId || undefined },
 			})
-			// The monitor picks the command up between sweeps; poll until it
-			// shows, and say so when it refuses or never answers -- a silent
-			// return here is a Start button that "does nothing".
+			// The monitor picks the command up between sweeps. Poll until it shows,
+			// and report a refusal or no answer (else Start appears to do nothing).
 			for (let i = 0; i < 24; i++) {
 				await new Promise((r) => setTimeout(r, 250))
 				await fetchStatus()

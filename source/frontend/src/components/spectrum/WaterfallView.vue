@@ -1,13 +1,15 @@
 <script setup>
-// Spectrum trace (top) + waterfall (bottom) on one shared frequency axis,
-// or the waterfall alone under a slim frequency-axis header.
+// Spectrum trace (top) + waterfall (bottom) on one shared frequency axis, or
+// the waterfall alone under a slim axis header. Used by the Waterfall page and
+// RecordingPlayer. Props below (rows, quant, view, colour range, overlays,
+// markers, compare reference); emits 'update:view' (pan/zoom), 'select'
+// ({lo, hi, x, y}) and 'add-marker' (MHz). No stores or API calls.
 //
 // Rendering: the waterfall is painted once per data/colour change into an
-// offscreen canvas at native resolution (one pixel per column per row, newest
-// row on top) through a 256-entry colour LUT, then blitted with smoothing off
-// for whatever frequency window is in view -- so zoom and pan are just a
-// different source rectangle, and hover/selection live on a third overlay
-// canvas that never forces the heavy layers to redraw.
+// offscreen canvas (one pixel per column per row, newest row on top) through a
+// 256-entry colour LUT, then blitted with smoothing off for the visible
+// frequency window. Zoom and pan only change the source rectangle. Hover and
+// selection use a third overlay canvas, so the heavy layers never redraw.
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import {
 	bandAt, bandsInView, buildLut, clockOf, colAt, formatMhz, niceTicks, toDbm,
@@ -25,20 +27,19 @@ const props = defineProps({
 	overlays: { type: Array, default: () => [] },   // [{ lo, hi, color, label }]
 	showBandPlan: { type: Boolean, default: true },
 	markers: { type: Array, default: () => [] },    // [{ id, mhz, color, label }]
-	// false = waterfall only: the trace panel shrinks to a header strip that
-	// keeps the frequency axis, band plan, overlays and marker labels, so the
-	// waterfall still reads on its own and gets nearly all the height.
+	// false = waterfall only: the trace panel shrinks to a header strip (axis,
+	// band plan, overlays, marker labels) and the waterfall gets the height.
 	showSpectrum: { type: Boolean, default: true },
 	showWaterfall: { type: Boolean, default: true }, // false: the spectrum fills the whole height
 	specFrac: { type: Number, default: null },      // spectrum share of the height when both show (default 0.38)
-	// Hover readout name for the newest row ("live" here, "now" on playback).
+	// Hover readout name for the newest row ("Live", or "Now" in playback).
 	traceLabel: { type: String, default: 'Live' },
 	// Trace compare: a reference (Uint8Array on the latest row's grid; 0 = no data).
 	reference: { type: Object, default: null },
 	// Extra traces on the latest row's grid: [{ q: Uint8Array (0 = no data), color, label, dash }].
 	lines: { type: Array, default: () => [] },
-	// Simple anomaly tags: [{ mhz, dbm, text, color }] -> a dot on the peak and
-	// a small label above it. Labels that would collide are dropped (dot kept).
+	// Anomaly tags [{ mhz, dbm, text, color }]: a dot on the peak and a label
+	// above it. Colliding labels are dropped (the dot stays).
 	callouts: { type: Array, default: () => [] },
 })
 const emit = defineEmits(['update:view', 'select', 'add-marker'])
@@ -49,9 +50,9 @@ const PLAN_H = 16
 const AXIS_H = 22
 const STRIP_H = 6      // overlay bar in the waterfall-only header
 const BG = '#0b0b0b'
-// Rows are drawn up to this tall while history is short, then compress so
-// the whole buffer always fits -- a fresh focus span fills the panel quickly
-// instead of starting as a sliver. Time labels keep the scale honest.
+// Rows are drawn up to this tall while history is short, then compress so the
+// whole buffer fits; a fresh span fills the panel quickly. Time labels keep the
+// scale honest.
 const MAX_ROW_PX = 6
 
 const root = ref(null)
@@ -172,9 +173,8 @@ function drawBandPlan(ctx, v) {
 	})
 }
 
-// Waterfall-only: band plan, a thin bar per overlay (anomaly, ignored, test),
-// then the frequency axis with marker labels -- everything the trace panel
-// carried except the trace itself.
+// Waterfall-only header: band plan, a thin bar per overlay (anomaly, ignored,
+// test), then the frequency axis with marker labels (all but the trace).
 function drawHeader() {
 	const ctx = ctxOf(specEl.value)
 	const v = view()

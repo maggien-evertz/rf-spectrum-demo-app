@@ -1,8 +1,10 @@
 <script setup>
-// One Settings page for the whole app, a section per tab. Two kinds of setting:
-//   shared   saved on the server (spectrum.json, rftest_defaults.json): the
-//            same for everyone who opens the app; each block has a Save button.
-//   browser  saved in this browser only (prefsStore): applied immediately.
+// Settings for the whole app, one section per tab. Two kinds of setting:
+//   shared   saved on the server (spectrum.json, rftest_defaults.json) for
+//            all users, via spectrumStore and rfTestStore; each block has Save.
+//   browser  saved in this browser only (prefsStore, localStorage); applied
+//            immediately.
+// Reset-all posts to /api/settings/reset.
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { storeToRefs } from 'pinia'
@@ -33,8 +35,7 @@ function go(id) {
 	router.replace({ query: { ...route.query, section: id } })
 }
 
-// The spectrum store is polled by the RF Spectrum page; here a slow poll is
-// enough to have the config (and notice the monitor going offline).
+// A slow poll is enough here to load the config and notice the monitor going offline.
 onMounted(() => spec.startPolling(2000))
 onBeforeUnmount(() => spec.stopPolling())
 
@@ -138,7 +139,7 @@ function builtin(key, group = 'test') {
 
 // ------------------------------------------------------- reset everything
 
-const resetKey = ref(0)       // remounts the RF Spectrum form so it re-reads the config
+const resetKey = ref(0)       // Remounts the RF Spectrum form so it re-reads the config
 const resetting = ref(false)
 const resetMsg = ref('')
 const resetErr = ref('')

@@ -1,5 +1,5 @@
 @echo off
-rem RF Spectrum Monitor - double-click to start. Close this window to stop.
+rem Launcher: runs app\server.py (Flask UI; it starts the spectrum monitor) with the bundled python folder. Close this window to stop.
 title RF Spectrum Monitor
 cd /d "%~dp0"
 

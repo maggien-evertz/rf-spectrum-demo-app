@@ -1,4 +1,8 @@
 <script setup>
+// Waterfall page: live waterfall and spectrum with focus sweeps, markers, trace
+// compare, selection analysis and a signal analyzer panel. Uses waterfallStore
+// (polling and focus), spectrumStore, demodStore and prefsStore (view prefs,
+// saved per browser); no page-specific localStorage keys.
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import DashboardContent from '@/components/dashboard/DashboardContent.vue'
@@ -27,15 +31,15 @@ const viewer = ref(null)
 
 // ------------------------------------------------------------ preferences
 
-// Shared with the Settings page (Waterfall section); saved per browser.
+// Shared with Settings (Waterfall section); saved per browser.
 const prefsStore = usePrefsStore()
 const { waterfall: prefs } = storeToRefs(prefsStore)
 
-// Deep link from an anomaly: /waterfall?lo=<MHz>&hi=<MHz>. A span the
-// analyzer can sweep in one go is focused; a wider one is just zoomed to.
+// Deep link from an anomaly: /waterfall?lo=<MHz>&hi=<MHz>. A span the analyzer
+// can sweep in one go is focused; a wider one is only zoomed to.
 let pendingZoom = null
 onMounted(async () => {
-	// Anomaly/ignored overlays; cheap now that unchanged polls skip the state.
+	// Anomaly/ignored overlays; cheap because unchanged polls skip the state.
 	spec.startPolling(1000)
 	const lo = Number(route.query.lo)
 	const hi = Number(route.query.hi)
@@ -74,8 +78,8 @@ function resetHold() {
 }
 
 // ----------------------------------------------------------- trace compare
-// A frozen reference trace (saved per browser, shared with the recording
-// player) drawn under the live one; differences over 8 dB are highlighted.
+// Frozen reference trace (saved per browser, shared with the recording player)
+// drawn under the live one; differences over 8 dB are highlighted.
 const reference = shallowRef(loadReference())
 const showChanges = ref(true)
 const refQ = computed(() => (reference.value && latest.value && overlaps(reference.value, latest.value) ? resampleTo(reference.value, latest.value) : null))
@@ -95,7 +99,7 @@ function clearReference() {
 }
 
 // A new grid (stream switch, new focus span, first data) resets the zoom and
-// fits the colours to what the analyzer is actually seeing.
+// fits the colour range to the data.
 const view = ref(null)
 const gridKey = computed(() => (latest.value ? `${latest.value.startMhz}|${latest.value.stepMhz}|${latest.value.n}` : ''))
 watch(gridKey, (k, old) => {
@@ -204,8 +208,8 @@ function onSelect(sel) {
 	actionMsg.value = ''
 }
 const selWidth = computed(() => (selection.value ? selection.value.hi - selection.value.lo : 0))
-// "Looks like" for the strongest signal in the selection: its -10 dB width,
-// how often it is present in the rows held, and where it sits.
+// "Looks like" for the strongest signal in the selection: -10 dB width,
+// presence in the rows held, and position.
 const selGuess = computed(() => {
 	const r = latest.value
 	if (!selection.value || !r) return null
@@ -277,8 +281,8 @@ function showPanel(panel, showSpectrum) {
 	prefs.value = { ...prefs.value, panel, ...(showSpectrum === undefined ? {} : { showSpectrum }) }
 }
 
-// A carrier dragged across on the waterfall: its centre is the frequency, and
-// its width implies the symbol rate (a DVB carrier is symbol rate x (1 + roll-off) wide).
+// A carrier dragged across on the waterfall: centre is the frequency; width
+// implies the symbol rate (DVB carrier width = symbol rate x (1 + roll-off)).
 function analyzeSelection() {
 	const { lo, hi } = selection.value
 	selection.value = null
@@ -351,8 +355,8 @@ const status = computed(() => {
 		history: secs >= 120 ? `${Math.round(secs / 60)} min` : `${Math.round(secs)} s`,
 		rows: rows.value.length,
 		// Measured, not nominal: focus sweeps share the analyzer with monitoring.
-		// Median gap between consecutive rows, so a pause in the history (an
-		// earlier focus session on the same span) doesn't skew it.
+		// Median gap between rows, so a pause in the history (e.g. a previous focus
+		// session on the same span) doesn't skew it.
 		rate: (() => {
 			const recent = rows.value.slice(-21)
 			const gaps = recent.slice(1).map((r, i) => r.t - recent[i].t).filter((g) => g > 0).sort((a, b) => a - b)
@@ -405,8 +409,8 @@ function exportMarkers() {
 
 // ------------------------------------------------------------- fullscreen
 
-// The whole page goes fullscreen, not just the canvas: focus, colours,
-// markers and the selection actions stay usable on a wall display.
+// The whole page goes fullscreen, not just the canvas, so focus, colours,
+// markers and selection actions stay usable.
 const page = ref(null)
 const isFullscreen = ref(false)
 function onFullscreenChange() {

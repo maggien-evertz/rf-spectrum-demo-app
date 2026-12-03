@@ -29,8 +29,8 @@ export function gridExtent(row) {
 
 // ----------------------------------------------------------------- colour
 
-// Stops are [position 0..1, r, g, b]. Turbo/viridis/inferno are perceptual
-// maps (approximated with a handful of stops), so equal dB steps look equal.
+// Stops are [position 0..1, r, g, b]. Turbo/viridis/inferno are perceptual maps
+// (approximated with a few stops), so equal dB steps look equal.
 export const PALETTES = {
 	turbo: {
 		label: 'Turbo',
@@ -84,9 +84,9 @@ export function paletteGradient(name) {
 }
 
 /**
- * Colour range from the data: the noise floor (a low percentile) sits just
- * above the bottom of the map, and the strongest recent signals near the top,
- * so the floor reads dark and every real emission stands out.
+ * Colour range from the data: the noise floor (a low percentile) sits just above
+ * the bottom of the map and the strongest recent signals near the top, so the
+ * floor reads dark and emissions stand out.
  */
 /** dBm percentiles (0..1) over the most recent rows, from a byte histogram. */
 export function percentilesDbm(rows, ps, quant = DEFAULT_QUANT, recent = 60) {
@@ -192,8 +192,7 @@ export function clampView(view, extent, minWidth) {
 
 // ------------------------------------------------------------ band plan
 
-// Indicative North American allocations, to put a name to what is on the
-// screen. Not a licensing reference.
+// Indicative North American allocations for naming signals; not a licensing reference.
 export const BAND_PLAN = [
 	{ lo: 88, hi: 108, name: 'FM broadcast' },
 	{ lo: 108, hi: 137, name: 'Aviation VHF' },

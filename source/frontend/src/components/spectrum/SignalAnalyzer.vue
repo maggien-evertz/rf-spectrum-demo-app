@@ -1,7 +1,9 @@
 <script setup>
-// Signal analyzer view of the waterfall page: the 7881SA's DVB-S/S2/S2X/DSS
+// Signal analyzer view of the Waterfall page: the 7881SA's DVB-S/S2/S2X/DSS
 // demodulator, run by spectrum_monitor.py while this panel keeps the request
-// alive. Settings form · constellation · readings.
+// alive. Shows a settings form, constellation and readings. No props or events.
+// Uses demodStore (start, stop, polling, results). The draft and view options
+// are saved in localStorage (rfdemo.demod.draft, rfdemo.demod.view).
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import ConstellationView from '@/components/spectrum/ConstellationView.vue'
 import { useDemodStore } from '@/stores/demodStore'

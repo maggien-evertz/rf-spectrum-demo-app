@@ -1,3 +1,4 @@
+// Tests for utils/recording.js (playback lookup, chunking, labels).
 import { describe, it, expect } from 'vitest'
 import { indexAtTime, chunksFor, gatherTail, formatDuration, formatBytes, estimate, bandName } from '@/utils/recording'
 

@@ -1,6 +1,7 @@
 <script setup>
-// One stored (or just-finished) test result: verdict, every check with its
-// reason, the key measurements, and a printable report.
+// One stored or just-finished test result: verdict, every check with its
+// reason, key measurements and a printable report (download). Props: result,
+// showChart. Emits 'rerun' (result). No store or API calls.
 import { computed, ref } from 'vue'
 import RfTestChart from '@/components/rftest/RfTestChart.vue'
 import {

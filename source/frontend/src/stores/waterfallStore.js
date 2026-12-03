@@ -1,3 +1,7 @@
+// Waterfall rows from spectrum_monitor.py (/api/spectrum). Each poll asks only
+// for rows after the last one held (`since`), so steady traffic is a row or two.
+// Rows are decoded once and kept in a shallowRef: the canvas re-renders when the
+// array identity changes, and Vue never deep-proxies thousands of bytes.
 import { ref, shallowRef } from 'vue'
 import { defineStore } from 'pinia'
 import { DEFAULT_QUANT, decodeRow, sameGrid } from '@/utils/waterfall'
@@ -5,10 +9,6 @@ import { DEFAULT_QUANT, decodeRow, sameGrid } from '@/utils/waterfall'
 const BASE = '/api/spectrum'
 const KEEPALIVE_MS = 10000
 
-// Waterfall rows from spectrum_monitor.py. Each poll asks only for rows after
-// the last one held (`since`), so steady-state traffic is a row or two. Rows
-// are decoded once and kept in a shallowRef: the canvas re-renders on the
-// array identity changing, and Vue never deep-proxies thousands of bytes.
 export const useWaterfallStore = defineStore('waterfall', () => {
 	const stream = ref('full')
 	const rows = shallowRef([])
@@ -98,10 +98,9 @@ export const useWaterfallStore = defineStore('waterfall', () => {
 		}
 	}
 
-	// Faster than the monitor produces rows (~3/s focus, ~1.5/s full span), so a
-	// new row is on screen within ~0.25 s of being written. An empty poll is a
-	// few hundred bytes (`since`), and extra viewers never add analyzer load:
-	// they only read what the one monitor has already written.
+	// Polls faster than the monitor produces rows (~3/s focus, ~1.5/s full span),
+	// so a new row shows within ~0.25 s. An empty poll is a few hundred bytes
+	// (`since`), and extra viewers add no analyzer load.
 	const POLL_MS = 250
 	function intervalMs() {
 		return POLL_MS
@@ -151,7 +150,7 @@ export const useWaterfallStore = defineStore('waterfall', () => {
 		focus.value = data.focus
 		lastKeepalive = Date.now()
 		if (stream.value === 'focus') {
-			// Same stream, new grid: drop the old span's rows now rather than on the next row.
+			// Same stream, new grid: drop the old span's rows now.
 			rows.value = []
 			latestSeq.value = null
 		} else {

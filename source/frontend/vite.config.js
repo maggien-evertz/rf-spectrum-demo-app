@@ -3,9 +3,8 @@ import { fileURLToPath, URL } from "node:url";
 import { defineConfig } from "vite";
 import vue from "@vitejs/plugin-vue";
 
-// The built pages are served by ..\..\app\server.py, so `npm run build` writes
-// straight into app\web. In dev (`npm run dev`), /api is proxied to that
-// server, which must be running (START.bat) for the pages to have data.
+// Vite config. `npm run build` writes into app\web, which ..\..\app\server.py
+// serves. In dev, /api is proxied to that server (start it with START.bat).
 export default defineConfig({
   plugins: [vue()],
   base: "/",

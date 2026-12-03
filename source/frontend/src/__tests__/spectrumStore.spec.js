@@ -1,3 +1,4 @@
+// Tests for the spectrum store's polling and merging of chart lines.
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { setActivePinia, createPinia } from 'pinia'
 import { useSpectrumStore } from '@/stores/spectrumStore'

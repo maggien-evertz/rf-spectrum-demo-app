@@ -1,6 +1,7 @@
 <script setup>
-// Analysis tools: one page, a tab per tool (?tab=). Links from other pages
-// pass ?tab=measure&lo=&hi= to open a measurement on a band.
+// Analysis tools: one page with a tab per tool (?tab=). Other pages link with
+// ?tab=measure&lo=&hi= to open a measurement on a band. Data comes from each
+// panel's own store. Saves the last tab in localStorage (rfdemo.analysis.tab).
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import DashboardContent from '@/components/dashboard/DashboardContent.vue'

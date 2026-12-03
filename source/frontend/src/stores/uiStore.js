@@ -1,3 +1,4 @@
+// Side-menu open/closed state, shared by the menu and its toggle button.
 import { defineStore } from 'pinia'
 
 export const useUiStore = defineStore('ui', {
