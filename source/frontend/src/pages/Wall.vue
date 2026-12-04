@@ -137,6 +137,7 @@ const timeText = computed(() => prefsStore.app.clock === '12h'
 // max-pooling as the live columns).
 const showBaseline = ref(pick('showBaseline', true))
 const showThreshold = ref(pick('showThreshold', false))
+const showCfar = ref(pick('showCfar', false))
 function onRowGrid(values) {
 	const t = spec.state?.trace
 	const row = wf.rows[wf.rows.length - 1]
@@ -157,18 +158,20 @@ function onRowGrid(values) {
 const gridKey = computed(() => { const r = wf.rows[wf.rows.length - 1]; return r ? `${r.startMhz}|${r.stepMhz}|${r.n}` : '' })
 const baselineQ = computed(() => (gridKey.value && showBaseline.value ? onRowGrid(spec.state?.trace?.baseline) : null))
 const thresholdQ = computed(() => (gridKey.value && showThreshold.value ? onRowGrid(spec.state?.trace?.threshold) : null))
+const cfarQ = computed(() => (gridKey.value && showCfar.value ? onRowGrid(spec.state?.trace?.cfar) : null))
 const lines = computed(() => {
 	const out = []
 	if (baselineQ.value) out.push({ q: baselineQ.value, color: 'rgba(203,213,225,0.85)', label: 'Baseline', dash: true })
-	if (thresholdQ.value) out.push({ q: thresholdQ.value, color: 'rgba(245,158,11,0.85)', label: 'Alarm threshold', dash: true })
+	if (thresholdQ.value) out.push({ q: thresholdQ.value, color: 'rgba(245,158,11,0.85)', label: 'Alarm Threshold', dash: true })
+	if (cfarQ.value) out.push({ q: cfarQ.value, color: 'rgba(192,132,252,0.9)', label: 'CFAR Threshold', dash: true })
 	return out
 })
 // Anomalies: a red dot and "frequency +dB" tag on each peak, strongest first so
 // they win label collisions.
 const showAnomalies = ref(pick('showAnomalies', true))
-watch([show, showBaseline, showThreshold, showAnomalies], ([sh, b, t, a]) => {
+watch([show, showBaseline, showThreshold, showCfar, showAnomalies], ([sh, b, t, c, a]) => {
 	try {
-		localStorage.setItem(PREFS_KEY, JSON.stringify({ show: sh, showBaseline: b, showThreshold: t, showAnomalies: a }))
+		localStorage.setItem(PREFS_KEY, JSON.stringify({ show: sh, showBaseline: b, showThreshold: t, showCfar: c, showAnomalies: a }))
 	} catch { /* private window / storage blocked: not remembered */ }
 })
 // Resizable layout: drag the bar between the spectrum and right column (width)
@@ -272,11 +275,15 @@ function maskPill(m) {
 			<div class="clock">{{ timeText }}</div>
 			<div class="right">
 				<div ref="menuEl" class="show-menu">
-					<button class="isr-btn sm" :class="{ on: showMenu }" @click="showMenu = !showMenu"><icon list="fas" name="table-columns" /> Show <icon list="fas" name="caret-down" /></button>
+					<button class="isr-btn sm" :class="{ on: showMenu }" title="Choose which panels appear on the Wall display" @click="showMenu = !showMenu">
+						<icon list="fas" name="sliders" /> Display Options <icon list="fas" :name="showMenu ? 'caret-up' : 'caret-down'" />
+					</button>
 					<div v-if="showMenu" class="drop">
+						<div class="drop-title">Panels On Screen</div>
 						<label v-for="p in PANELS" :key="p.key" class="check" :class="{ locked: show[p.key] && onCount === 1 }">
 							<input type="checkbox" :checked="show[p.key]" :disabled="show[p.key] && onCount === 1" @change="togglePanel(p.key)" /> {{ p.label }}
 						</label>
+						<div class="drop-hint">At least one panel stays on. Spectrum lines (Baseline, Thresholds, Anomalies) are ticked in the live panel's title bar.</div>
 					</div>
 				</div>
 				<button class="isr-btn sm" :title="isFullscreen ? 'Exit fullscreen (F or Esc)' : 'Fullscreen (F)'" @click="toggleFullscreen">
@@ -296,7 +303,9 @@ function maskPill(m) {
 						<label class="check"><input v-model="showAnomalies" type="checkbox" /><span class="key dot" /> Anomalies</label>
 						<label class="check"><input v-model="showBaseline" type="checkbox" /><span class="key base" /> Baseline</label>
 						<label class="check"><input v-model="showThreshold" type="checkbox" /><span class="key thr" /> Alarm Threshold</label>
-						<small v-if="showBaseline && !spec.state?.trace?.baseline">(Still Learning)</small>
+						<label class="check"><input v-model="showCfar" type="checkbox" /><span class="key cfar" /> CFAR Threshold</label>
+						<small v-if="(showBaseline || showThreshold) && !spec.state?.trace?.baseline">(Still Learning)</small>
+						<small v-else-if="showCfar && !spec.state?.trace?.cfar">(CFAR Off)</small>
 					</span></div>
 				<div ref="liveBodyEl" class="tile-body">
 					<WaterfallView :rows="wf.rows" :quant="wf.quant" :db-min="dbMin" :db-max="dbMax"
@@ -379,6 +388,8 @@ section { background: #161616; border: 1px solid #2c2c2c; border-radius: 10px; p
 .drop { position: absolute; right: 0; top: calc(100% + 6px); z-index: 10; min-width: 250px; background: #1b1b1b; border: 2px solid #383838; padding: 0.6rem 0.8rem; display: flex; flex-direction: column; gap: 0.5rem; box-shadow: 0 8px 24px rgba(0,0,0,0.6); }
 .drop .check { flex-direction: row; align-items: center; gap: 0.5rem; font-size: 0.95rem; color: #e5e7eb; cursor: pointer; }
 .drop .check.locked { opacity: 0.6; cursor: not-allowed; }
+.drop-title { font-size: 0.8rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.6px; color: #9ca3af; border-bottom: 1px solid #2c2c2c; padding-bottom: 0.4rem; }
+.drop-hint { font-size: 0.8rem; color: var(--color-text-muted); border-top: 1px solid #2c2c2c; padding-top: 0.5rem; max-width: 260px; line-height: 1.35; }
 .side { flex: 1; overflow: auto; }
 .splitter { flex: 0 0 0.8rem; position: relative; touch-action: none; }
 .splitter.v { cursor: col-resize; }
@@ -403,6 +414,7 @@ section { background: #161616; border: 1px solid #2c2c2c; border-radius: 10px; p
 .key.base { border-top: 2px dashed rgba(203,213,225,0.85); }
 .key.dot { width: 8px; height: 8px; border: none; border-radius: 50%; background: #ef4444; }
 .key.thr { border-top: 2px dashed rgba(245,158,11,0.85); }
+.key.cfar { border-top: 2px dashed rgba(192,132,252,0.9); }
 .count { background: #2c2c2c; border-radius: 12px; padding: 0 10px; font-size: 1rem; }
 .count.hot { background: #dc2626; color: #fff; }
 .list { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 0.5rem; overflow: auto; }
